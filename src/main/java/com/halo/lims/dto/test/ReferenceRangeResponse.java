@@ -11,8 +11,12 @@ public class ReferenceRangeResponse {
     private String gender;
     private Integer minAgeYears;
     private Integer maxAgeYears;
+    private Integer minAgeDays;
+    private Integer maxAgeDays;
     private BigDecimal lowValue;
     private BigDecimal highValue;
+    private BigDecimal criticalLow;
+    private BigDecimal criticalHigh;
     private String textRange;
     private String interpretationCode;
     private OffsetDateTime createdAt;
@@ -47,6 +51,18 @@ public class ReferenceRangeResponse {
 
     public BigDecimal getHighValue() { return highValue; }
     public void setHighValue(BigDecimal highValue) { this.highValue = highValue; }
+
+    public Integer getMinAgeDays() { return minAgeDays; }
+    public void setMinAgeDays(Integer minAgeDays) { this.minAgeDays = minAgeDays; }
+
+    public Integer getMaxAgeDays() { return maxAgeDays; }
+    public void setMaxAgeDays(Integer maxAgeDays) { this.maxAgeDays = maxAgeDays; }
+
+    public BigDecimal getCriticalLow() { return criticalLow; }
+    public void setCriticalLow(BigDecimal criticalLow) { this.criticalLow = criticalLow; }
+
+    public BigDecimal getCriticalHigh() { return criticalHigh; }
+    public void setCriticalHigh(BigDecimal criticalHigh) { this.criticalHigh = criticalHigh; }
 
     public String getTextRange() { return textRange; }
     public void setTextRange(String textRange) { this.textRange = textRange; }

@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Collectors;
 
 @Service
 public class OrganizationService {
@@ -141,6 +142,19 @@ public class OrganizationService {
         response.setReportFooterHeightMm(organization.getReportFooterHeightMm());
         response.setCreatedAt(organization.getCreatedAt());
         response.setUpdatedAt(organization.getUpdatedAt());
+        if (organization.getParentOrganization() != null) {
+            response.setParentOrganizationId(organization.getParentOrganization().getId());
+        }
+        response.setIsCollectionCentre(organization.getIsCollectionCentre());
+        response.setB2bDiscountPercent(organization.getB2bDiscountPercent());
         return response;
+    }
+
+    public List<OrganizationResponse> getSatelliteBranches(Integer parentOrgId) {
+        Organization parent = organizationRepository.findById(parentOrgId)
+                .orElseThrow(() -> new IllegalArgumentException("Parent organization not found: " + parentOrgId));
+        return organizationRepository.findByParentOrganization(parent).stream()
+                .map(this::mapToOrganizationResponse)
+                .collect(Collectors.toList());
     }
 }

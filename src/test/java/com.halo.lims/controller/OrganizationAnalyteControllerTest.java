@@ -52,7 +52,6 @@ public class OrganizationAnalyteControllerTest {
         Integer organizationId = 1;
         UpsertOrgAnalyteRequestDto request = new UpsertOrgAnalyteRequestDto();
         request.setAnalyteId(1);
-        request.setPrice(10.0);
         request.setCode("CODE");
         request.setBioReference("BIO");
 

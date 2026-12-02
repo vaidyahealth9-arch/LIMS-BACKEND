@@ -8,6 +8,7 @@ import lombok.Builder;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import com.halo.lims.model.Organization;
 
@@ -59,6 +60,9 @@ public class Test {
     @Column(name = "report_notes", columnDefinition = "TEXT")
     private String reportNotes;
 
+    @Column(name = "default_price", precision = 10, scale = 2)
+    private BigDecimal defaultPrice;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -106,6 +110,9 @@ public class Test {
 
     public String getReportNotes() { return reportNotes; }
     public void setReportNotes(String reportNotes) { this.reportNotes = reportNotes; }
+
+    public BigDecimal getDefaultPrice() { return defaultPrice; }
+    public void setDefaultPrice(BigDecimal defaultPrice) { this.defaultPrice = defaultPrice; }
 
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }

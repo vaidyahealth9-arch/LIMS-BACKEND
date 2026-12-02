@@ -29,7 +29,7 @@ public class SpecimenTypeController {
      * @return The created SpecimenTypeResponse.
      */
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<SpecimenTypeResponse> createSpecimenType(@Valid @RequestBody SpecimenTypeCreateRequest request) {
         SpecimenTypeResponse response = specimenTypeService.createSpecimenType(request);
         return new ResponseEntity<>(response, HttpStatus.CREATED);
@@ -43,7 +43,7 @@ public class SpecimenTypeController {
      * @return The updated SpecimenTypeResponse.
      */
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<SpecimenTypeResponse> updateSpecimenType(@PathVariable Integer id, @Valid @RequestBody SpecimenTypeUpdateRequest request) {
         SpecimenTypeResponse response = specimenTypeService.updateSpecimenType(id, request);
         return new ResponseEntity<>(response, HttpStatus.OK);
@@ -81,7 +81,7 @@ public class SpecimenTypeController {
      * @return No content response.
      */
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Void> deleteSpecimenType(@PathVariable Integer id) {
         specimenTypeService.deleteSpecimenType(id);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);

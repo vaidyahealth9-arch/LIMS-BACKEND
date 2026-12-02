@@ -8,10 +8,12 @@ import com.halo.lims.model.TestAnalyte;
 import com.halo.lims.repository.OrganizationRepository;
 import com.halo.lims.repository.OrganizationTestAnalyteRepository;
 import com.halo.lims.repository.TestAnalyteRepository;
-import com.halo.lims.service.OrganizationAnalyteService;
+import com.halo.lims.service.OrganizationAnalyteService;
+import com.halo.lims.util.CodeGenerator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,6 +36,7 @@ public class OrganizationAnalyteServiceImpl implements OrganizationAnalyteServic
                 .collect(Collectors.toMap(ota -> ota.getTestAnalyte().getId(), ota -> ota));
 
         return allAnalytes.stream()
+                .sorted(Comparator.comparing(a -> a.getAnalyteName() != null ? a.getAnalyteName() : "", String.CASE_INSENSITIVE_ORDER))
                 .map(analyte -> {
                     AnalyteResponseDto dto = new AnalyteResponseDto();
                     dto.setId(analyte.getId().longValue());
@@ -44,12 +47,10 @@ public class OrganizationAnalyteServiceImpl implements OrganizationAnalyteServic
 
                     if (orgAnalyteMap.containsKey(analyte.getId())) {
                         OrganizationTestAnalyte orgAnalyte = orgAnalyteMap.get(analyte.getId());
-                        dto.setPrice(orgAnalyte.getPrice());
                         dto.setCode(orgAnalyte.getCode());
                         dto.setBioReference(orgAnalyte.getBiologicalRefInterval());
                         dto.setOrgSpecific(true);
                     } else {
-                        dto.setPrice(null);
                         dto.setCode(analyte.getAnalyteCode());
                         dto.setBioReference(analyte.getBiologicalRefInterval());
                         dto.setOrgSpecific(false);
@@ -63,10 +64,42 @@ public class OrganizationAnalyteServiceImpl implements OrganizationAnalyteServic
     public void upsertAnalyteForOrganization(Integer organizationId, UpsertOrgAnalyteRequestDto request) {
         Organization organization = organizationRepository.findById(organizationId)
                 .orElseThrow(() -> new RuntimeException("Organization not found"));
-        TestAnalyte testAnalyte = testAnalyteRepository.findById(request.getAnalyteId())
-                .orElseThrow(() -> new RuntimeException("TestAnalyte not found"));
 
-        Optional<OrganizationTestAnalyte> existingOrgAnalyteOpt = organizationTestAnalyteRepository.findByOrganizationIdAndTestAnalyteId(organizationId, request.getAnalyteId());
+        TestAnalyte testAnalyte;
+        String resolvedCode;
+        if (request.getAnalyteId() == null) {
+            if (request.getName() == null || request.getName().isBlank()) {
+                throw new IllegalArgumentException("Analyte name is required.");
+            }
+            resolvedCode = CodeGenerator.generateUniqueCode(
+                    "ANL",
+                    request.getName(),
+                    testAnalyteRepository::existsByAnalyteCode
+            );
+            testAnalyte = TestAnalyte.builder()
+                    .organization(organization)
+                    .analyteName(request.getName().trim())
+                    .analyteCode(resolvedCode)
+                    .parentTest(null)
+                    .resultType("Numeric")
+                    .isDerived(false)
+                    .biologicalRefInterval(request.getBioReference())
+                    .build();
+            testAnalyte = testAnalyteRepository.save(testAnalyte);
+        } else {
+            testAnalyte = testAnalyteRepository.findById(request.getAnalyteId())
+                    .orElseThrow(() -> new RuntimeException("TestAnalyte not found"));
+            if (request.getName() != null && !request.getName().isBlank()
+                    && testAnalyte.getOrganization() != null
+                    && testAnalyte.getOrganization().getId().equals(organizationId)) {
+                testAnalyte.setAnalyteName(request.getName().trim());
+                testAnalyteRepository.save(testAnalyte);
+            }
+            resolvedCode = testAnalyte.getAnalyteCode();
+        }
+
+        Optional<OrganizationTestAnalyte> existingOrgAnalyteOpt = organizationTestAnalyteRepository
+                .findByOrganizationIdAndTestAnalyteId(organizationId, testAnalyte.getId());
 
         OrganizationTestAnalyte orgAnalyte;
         if (existingOrgAnalyteOpt.isPresent()) {
@@ -75,10 +108,12 @@ public class OrganizationAnalyteServiceImpl implements OrganizationAnalyteServic
             orgAnalyte = new OrganizationTestAnalyte();
             orgAnalyte.setOrganization(organization);
             orgAnalyte.setTestAnalyte(testAnalyte);
+            orgAnalyte.setCode(resolvedCode);
         }
 
-        orgAnalyte.setPrice(request.getPrice());
-        orgAnalyte.setCode(request.getCode());
+        if (orgAnalyte.getCode() == null || orgAnalyte.getCode().isBlank()) {
+            orgAnalyte.setCode(resolvedCode);
+        }
         orgAnalyte.setBiologicalRefInterval(request.getBioReference());
 
         organizationTestAnalyteRepository.save(orgAnalyte);

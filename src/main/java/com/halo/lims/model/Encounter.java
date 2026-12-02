@@ -58,6 +58,10 @@ public class Encounter {
     @JoinColumn(name = "approving_practitioner_id")
     private Practitioner approvingPractitioner;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "referring_doctor_id")
+    private ReferringDoctor referringDoctor;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -100,6 +104,9 @@ public class Encounter {
 
     public Practitioner getApprovingPractitioner() { return approvingPractitioner; }
     public void setApprovingPractitioner(Practitioner approvingPractitioner) { this.approvingPractitioner = approvingPractitioner; }
+
+    public ReferringDoctor getReferringDoctor() { return referringDoctor; }
+    public void setReferringDoctor(ReferringDoctor referringDoctor) { this.referringDoctor = referringDoctor; }
 
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public OffsetDateTime getUpdatedAt() { return updatedAt; }

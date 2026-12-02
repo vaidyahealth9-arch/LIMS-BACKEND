@@ -10,7 +10,6 @@ public class TestCreateRequest {
     @Size(max = 255)
     private String testName;
 
-    @NotBlank(message = "Local code is required")
     @Size(max = 100)
     private String localCode; // e.g., "HEM-APTT"
 

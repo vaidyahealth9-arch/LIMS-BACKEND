@@ -1,12 +1,18 @@
 package com.halo.lims.controller;
 
+import com.halo.lims.dto.patient.PatientExportRowDto;
 import com.halo.lims.model.Patient;
 import com.halo.lims.repository.PatientRepository;
 import com.halo.lims.service.ExcelService;
 import org.springframework.core.io.InputStreamResource;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -46,8 +52,33 @@ public class PatientDataController {
         }
     }
 
+    @GetMapping("/preview")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'DOCTOR', 'TECHNICIAN') and @securityService.isUserInOrganization(#organizationId)")
+    @Transactional(readOnly = true)
+    public ResponseEntity<Page<PatientExportRowDto>> previewPatients(
+            @RequestParam("organizationId") Integer organizationId,
+            @RequestParam(value = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(value = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "gender", required = false) String gender,
+            @RequestParam(value = "search", required = false) String search,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "10") int size) {
+
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        Specification<Patient> spec = buildPatientSpecification(organizationId, startDate, endDate, gender, search);
+        Page<Patient> patientPage = patientRepository.findAll(
+                spec,
+                PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"))
+        );
+
+        List<PatientExportRowDto> rows = excelService.buildPatientExportRows(patientPage.getContent());
+        return ResponseEntity.ok(new PageImpl<>(rows, patientPage.getPageable(), patientPage.getTotalElements()));
+    }
+
     @GetMapping("/export")
     @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'DOCTOR', 'TECHNICIAN') and @securityService.isUserInOrganization(#organizationId)")
+    @Transactional(readOnly = true)
     public ResponseEntity<InputStreamResource> exportPatients(
             @RequestParam("organizationId") Integer organizationId,
             @RequestParam(value = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
@@ -55,7 +86,27 @@ public class PatientDataController {
             @RequestParam(value = "gender", required = false) String gender,
             @RequestParam(value = "search", required = false) String search) throws IOException {
 
-        Specification<Patient> spec = (root, query, cb) -> {
+        Specification<Patient> spec = buildPatientSpecification(organizationId, startDate, endDate, gender, search);
+        List<Patient> patients = patientRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "createdAt"));
+        ByteArrayInputStream in = excelService.exportPatients(patients);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("Content-Disposition", "attachment; filename=patients.xlsx");
+
+        return ResponseEntity
+                .ok()
+                .headers(headers)
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(new InputStreamResource(in));
+    }
+
+    private Specification<Patient> buildPatientSpecification(
+            Integer organizationId,
+            LocalDate startDate,
+            LocalDate endDate,
+            String gender,
+            String search) {
+        return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
             predicates.add(cb.equal(root.get("organization").get("id"), organizationId));
@@ -87,17 +138,5 @@ public class PatientDataController {
 
             return cb.and(predicates.toArray(new Predicate[0]));
         };
-
-        List<Patient> patients = patientRepository.findAll(spec);
-        ByteArrayInputStream in = excelService.exportPatients(patients);
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.add("Content-Disposition", "attachment; filename=patients.xlsx");
-
-        return ResponseEntity
-                .ok()
-                .headers(headers)
-                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .body(new InputStreamResource(in));
     }
 }

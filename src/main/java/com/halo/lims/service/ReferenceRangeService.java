@@ -34,8 +34,12 @@ public class ReferenceRangeService {
                 .gender(request.getGender())
                 .minAgeYears(request.getMinAgeYears())
                 .maxAgeYears(request.getMaxAgeYears())
+                .minAgeDays(request.getMinAgeDays())
+                .maxAgeDays(request.getMaxAgeDays())
                 .lowValue(request.getLowValue())
                 .highValue(request.getHighValue())
+                .criticalLow(request.getCriticalLow())
+                .criticalHigh(request.getCriticalHigh())
                 .textRange(request.getTextRange())
                 .interpretationCode(request.getInterpretationCode())
                 .build();
@@ -52,8 +56,12 @@ public class ReferenceRangeService {
         if (request.getGender() != null) referenceRange.setGender(request.getGender());
         if (request.getMinAgeYears() != null) referenceRange.setMinAgeYears(request.getMinAgeYears());
         if (request.getMaxAgeYears() != null) referenceRange.setMaxAgeYears(request.getMaxAgeYears());
+        if (request.getMinAgeDays() != null) referenceRange.setMinAgeDays(request.getMinAgeDays());
+        if (request.getMaxAgeDays() != null) referenceRange.setMaxAgeDays(request.getMaxAgeDays());
         if (request.getLowValue() != null) referenceRange.setLowValue(request.getLowValue());
         if (request.getHighValue() != null) referenceRange.setHighValue(request.getHighValue());
+        if (request.getCriticalLow() != null) referenceRange.setCriticalLow(request.getCriticalLow());
+        if (request.getCriticalHigh() != null) referenceRange.setCriticalHigh(request.getCriticalHigh());
         if (request.getTextRange() != null) referenceRange.setTextRange(request.getTextRange());
         if (request.getInterpretationCode() != null) referenceRange.setInterpretationCode(request.getInterpretationCode());
 
@@ -101,8 +109,12 @@ public class ReferenceRangeService {
         response.setGender(referenceRange.getGender());
         response.setMinAgeYears(referenceRange.getMinAgeYears());
         response.setMaxAgeYears(referenceRange.getMaxAgeYears());
+        response.setMinAgeDays(referenceRange.getMinAgeDays());
+        response.setMaxAgeDays(referenceRange.getMaxAgeDays());
         response.setLowValue(referenceRange.getLowValue());
         response.setHighValue(referenceRange.getHighValue());
+        response.setCriticalLow(referenceRange.getCriticalLow());
+        response.setCriticalHigh(referenceRange.getCriticalHigh());
         response.setTextRange(referenceRange.getTextRange());
         response.setInterpretationCode(referenceRange.getInterpretationCode());
         response.setCreatedAt(referenceRange.getCreatedAt());

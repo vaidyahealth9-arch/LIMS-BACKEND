@@ -59,6 +59,12 @@ public class SubscriptionPayment {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
+    @Column(name = "payment_method", length = 50)
+    private String paymentMethod;
+
+    @Column(name = "reference_number", length = 255)
+    private String referenceNumber;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

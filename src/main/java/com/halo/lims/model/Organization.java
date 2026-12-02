@@ -9,6 +9,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.OffsetDateTime;
+import java.math.BigDecimal;
 
 @Entity
 @Table(name = "organizations")
@@ -85,6 +86,22 @@ public class Organization {
 
     @Column(name = "report_footer_height_mm")
     private Integer reportFooterHeightMm;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_organization_id")
+    private Organization parentOrganization;
+
+    @Column(name = "is_collection_centre")
+    @Builder.Default
+    private Boolean isCollectionCentre = false;
+
+    @Column(name = "b2b_discount_percent", precision = 5, scale = 2)
+    @Builder.Default
+    private BigDecimal b2bDiscountPercent = BigDecimal.ZERO;
+
+    @Column(name = "is_active", nullable = false)
+    @Builder.Default
+    private Boolean isActive = true;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -169,4 +186,16 @@ public class Organization {
 
     public OffsetDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(OffsetDateTime updatedAt) { this.updatedAt = updatedAt; }
-}
+
+    public Organization getParentOrganization() { return parentOrganization; }
+    public void setParentOrganization(Organization parentOrganization) { this.parentOrganization = parentOrganization; }
+
+    public Boolean getIsCollectionCentre() { return isCollectionCentre; }
+    public void setIsCollectionCentre(Boolean isCollectionCentre) { this.isCollectionCentre = isCollectionCentre; }
+
+    public BigDecimal getB2bDiscountPercent() { return b2bDiscountPercent; }
+    public void setB2bDiscountPercent(BigDecimal b2bDiscountPercent) { this.b2bDiscountPercent = b2bDiscountPercent; }
+
+    public Boolean getIsActive() { return isActive; }
+    public void setIsActive(Boolean isActive) { this.isActive = isActive; }
+}

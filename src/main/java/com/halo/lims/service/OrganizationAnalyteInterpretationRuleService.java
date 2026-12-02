@@ -111,10 +111,12 @@ public class OrganizationAnalyteInterpretationRuleService {
     }
 
     @Transactional(readOnly = true)
-    public List<InterpretationRuleResponse> getInterpretationRules(Integer organizationId, Integer testId) {
+    public List<InterpretationRuleResponse> getInterpretationRules(Integer organizationId, Integer testId, Integer analyteId) {
         Organization organization = organizationRepository.findById(organizationId)
                 .orElseThrow(() -> new RuntimeException("Organization not found with ID: " + organizationId));
-        List<TestAnalyte> analytes = testAnalyteRepository.findByParentTestId(testId);
+        List<TestAnalyte> analytes = analyteId != null
+                ? testAnalyteRepository.findById(analyteId).map(List::of).orElse(List.of())
+                : testAnalyteRepository.findByParentTestId(testId);
 
         return analytes.stream().map(analyte -> {
             List<OrganizationAnalyteInterpretationRule> orgRules = organizationAnalyteInterpretationRuleRepository.findByAnalyteIdAndOrganizationId(analyte.getId(), organization.getId());

@@ -168,8 +168,12 @@ public class RazorpayService {
      */
     public boolean verifyWebhookSignature(String payload, String signature) {
         if (razorpayWebhookSecret == null || razorpayWebhookSecret.isBlank()) {
-            log.warn("Razorpay webhook secret not configured — skipping signature check (dev mode)");
-            return true; // permissive in local dev
+            log.error("CRITICAL: Razorpay webhook secret is not configured — rejecting webhook verification");
+            return false;
+        }
+        if (signature == null || signature.isBlank()) {
+            log.error("Missing X-Razorpay-Signature header in webhook request");
+            return false;
         }
         try {
             return Utils.verifyWebhookSignature(payload, signature, razorpayWebhookSecret);

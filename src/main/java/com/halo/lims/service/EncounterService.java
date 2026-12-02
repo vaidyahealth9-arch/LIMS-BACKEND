@@ -13,12 +13,14 @@ import com.halo.lims.model.Encounter;
 import com.halo.lims.model.Organization;
 import com.halo.lims.model.Patient;
 import com.halo.lims.model.Bill;
+import com.halo.lims.model.ReferringDoctor;
 import com.halo.lims.model.ServiceRequest;
 import com.halo.lims.model.ServiceRequestItem;
 import com.halo.lims.repository.BillRepository;
 import com.halo.lims.repository.EncounterRepository;
 import com.halo.lims.repository.OrganizationRepository;
 import com.halo.lims.repository.PatientRepository;
+import com.halo.lims.repository.ReferringDoctorRepository;
 import com.halo.lims.repository.ServiceRequestItemRepository;
 import com.halo.lims.repository.ServiceRequestRepository;
 import com.halo.lims.repository.SpecimenRepository;
@@ -33,6 +35,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -59,6 +62,7 @@ public class EncounterService {
     private final ReportApprovalService reportApprovalService;
     private final ReportService reportService;
     private final IdentifierGenerationService identifierGenerationService;
+    private final ReferringDoctorRepository referringDoctorRepository;
 
     public EncounterService(EncounterRepository encounterRepository,
                             PatientRepository patientRepository,
@@ -70,7 +74,8 @@ public class EncounterService {
                             BillRepository billRepository,
                             ReportApprovalService reportApprovalService,
                             ReportService reportService,
-                            IdentifierGenerationService identifierGenerationService) {
+                            IdentifierGenerationService identifierGenerationService,
+                            ReferringDoctorRepository referringDoctorRepository) {
         this.encounterRepository = encounterRepository;
         this.patientRepository = patientRepository;
         this.organizationRepository = organizationRepository;
@@ -82,6 +87,7 @@ public class EncounterService {
         this.reportApprovalService = reportApprovalService;
         this.reportService = reportService;
         this.identifierGenerationService = identifierGenerationService;
+        this.referringDoctorRepository = referringDoctorRepository;
     }
 
     @Transactional
@@ -115,7 +121,13 @@ public class EncounterService {
         encounter.setServiceProvider(serviceProvider);
         encounter.setLocalEncounterSystem("http://com.lims/encounter-id");
         encounter.setLocalEncounterValue(identifierGenerationService.generateEncounterValue(serviceProvider.getId(), 3));
-        encounter.setReferenceDoctor(request.getReferenceDoctor());
+        ReferringDoctor resolvedDoctor = resolveOrCreateReferringDoctor(serviceProvider, request);
+        if (resolvedDoctor != null) {
+            encounter.setReferringDoctor(resolvedDoctor);
+            encounter.setReferenceDoctor(resolvedDoctor.getDoctorName());
+        } else {
+            encounter.setReferenceDoctor(request.getReferenceDoctor() != null ? request.getReferenceDoctor().trim() : null);
+        }
 
         Encounter savedEncounter = encounterRepository.save(encounter);
         return mapToEncounterResponse(savedEncounter);
@@ -314,6 +326,10 @@ public class EncounterService {
         }
         
         response.setReferenceDoctor(encounter.getReferenceDoctor());
+        if ((response.getReferenceDoctor() == null || response.getReferenceDoctor().isBlank())
+                && encounter.getReferringDoctor() != null) {
+            response.setReferenceDoctor(encounter.getReferringDoctor().getDoctorName());
+        }
         response.setDate(encounter.getStartTime());
         response.setStatus(normalizeEncounterStatusForResponse(encounter.getStatus()));
         response.setLocalEncounterValue(encounter.getLocalEncounterValue());
@@ -483,8 +499,46 @@ public class EncounterService {
         response.setServiceProviderId(encounter.getServiceProvider().getId());
         response.setLocalEncounterSystem(encounter.getLocalEncounterSystem());
         response.setLocalEncounterValue(encounter.getLocalEncounterValue());
+        if (encounter.getReferringDoctor() != null) {
+            response.setReferringDoctorId(encounter.getReferringDoctor().getId());
+        }
         response.setReferenceDoctor(encounter.getReferenceDoctor());
+        if ((response.getReferenceDoctor() == null || response.getReferenceDoctor().isBlank())
+                && encounter.getReferringDoctor() != null) {
+            response.setReferenceDoctor(encounter.getReferringDoctor().getDoctorName());
+        }
         return response;
+    }
+
+    private ReferringDoctor resolveOrCreateReferringDoctor(Organization serviceProvider, EncounterCreateRequest request) {
+        if (request.getReferringDoctorId() != null) {
+            return referringDoctorRepository.findById(request.getReferringDoctorId())
+                    .filter(doc -> doc.getOrganization() != null && serviceProvider.getId().equals(doc.getOrganization().getId()))
+                    .orElse(null);
+        }
+
+        String rawName = request.getReferenceDoctor();
+        if (rawName == null || rawName.trim().isEmpty()) {
+            return null;
+        }
+
+        String trimmedName = rawName.trim();
+        return referringDoctorRepository.findFirstByOrganizationAndDoctorNameIgnoreCase(serviceProvider, trimmedName)
+                .map(existing -> {
+                    if (Boolean.FALSE.equals(existing.getIsActive())) {
+                        existing.setIsActive(true);
+                        return referringDoctorRepository.save(existing);
+                    }
+                    return existing;
+                })
+                .orElseGet(() -> referringDoctorRepository.save(
+                        ReferringDoctor.builder()
+                                .organization(serviceProvider)
+                                .doctorName(trimmedName)
+                                .commissionPercent(BigDecimal.ZERO)
+                                .isActive(true)
+                                .build()
+                ));
     }
 
     private String normalizeEncounterStatusCode(String status) {

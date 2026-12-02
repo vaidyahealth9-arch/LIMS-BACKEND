@@ -25,6 +25,7 @@ public interface BillRepository extends JpaRepository<Bill, Integer> {
     List<Bill> findByEncounter_Id(Integer encounterId);
     List<Bill> findByPatient(Patient patient);
     List<Bill> findByPatient_Id(Integer patientId);
+    List<Bill> findByPatient_IdIn(List<Integer> patientIds);
     List<Bill> findByOrganization(Organization organization);
     List<Bill> findByOrganization_Id(Integer organizationId);
     List<Bill> findByStatus(String status);

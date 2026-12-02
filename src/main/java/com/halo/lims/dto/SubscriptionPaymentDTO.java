@@ -26,5 +26,7 @@ public class SubscriptionPaymentDTO {
     private OffsetDateTime cycleStart;
     private OffsetDateTime cycleEnd;
     private String notes;
+    private String paymentMethod;
+    private String referenceNumber;
     private OffsetDateTime createdAt;
 }

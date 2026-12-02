@@ -18,6 +18,7 @@ public class EncounterResponse {
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
     private String referenceDoctor;
+    private Long referringDoctorId;
     private String localEncounterSystem; // Added to match setters in EncounterService
 
     public EncounterResponse() {}
@@ -66,6 +67,9 @@ public class EncounterResponse {
 
     public String getReferenceDoctor() { return referenceDoctor; }
     public void setReferenceDoctor(String referenceDoctor) { this.referenceDoctor = referenceDoctor; }
+
+    public Long getReferringDoctorId() { return referringDoctorId; }
+    public void setReferringDoctorId(Long referringDoctorId) { this.referringDoctorId = referringDoctorId; }
 
     public String getLocalEncounterSystem() { return localEncounterSystem; }
     public void setLocalEncounterSystem(String localEncounterSystem) { this.localEncounterSystem = localEncounterSystem; }

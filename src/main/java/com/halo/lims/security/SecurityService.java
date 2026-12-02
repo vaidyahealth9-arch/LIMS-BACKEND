@@ -48,6 +48,12 @@ public class SecurityService {
         return currentUser;
     }
 
+    public boolean isSuperAdmin() {
+        User currentUser = getCurrentUser();
+        return currentUser != null && currentUser.getRoles() != null
+                && currentUser.getRoles().stream().anyMatch(r -> "SUPER_ADMIN".equalsIgnoreCase(r));
+    }
+
     public boolean isCurrentUserInOrganizationStrict(Integer organizationId) {
         if (organizationId == null) {
             return false;

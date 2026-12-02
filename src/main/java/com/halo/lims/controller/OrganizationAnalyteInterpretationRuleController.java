@@ -30,8 +30,11 @@ public class OrganizationAnalyteInterpretationRuleController {
     }
 
     @GetMapping
-    public ResponseEntity<List<InterpretationRuleResponse>> getInterpretationRules(@RequestParam Integer organizationId, @RequestParam Integer testId) {
-        List<InterpretationRuleResponse> response = organizationAnalyteInterpretationRuleService.getInterpretationRules(organizationId, testId);
+    public ResponseEntity<List<InterpretationRuleResponse>> getInterpretationRules(
+            @RequestParam Integer organizationId,
+            @RequestParam(required = false) Integer testId,
+            @RequestParam(required = false) Integer analyteId) {
+        List<InterpretationRuleResponse> response = organizationAnalyteInterpretationRuleService.getInterpretationRules(organizationId, testId, analyteId);
         return new ResponseEntity<>(response, HttpStatus.OK);
     }
 

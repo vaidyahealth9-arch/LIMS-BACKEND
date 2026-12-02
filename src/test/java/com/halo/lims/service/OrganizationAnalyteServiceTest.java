@@ -87,7 +87,6 @@ public class OrganizationAnalyteServiceTest {
 
         UpsertOrgAnalyteRequestDto request = new UpsertOrgAnalyteRequestDto();
         request.setAnalyteId(analyteId);
-        request.setPrice(10.0);
         request.setCode("CODE");
         request.setBioReference("BIO");
 

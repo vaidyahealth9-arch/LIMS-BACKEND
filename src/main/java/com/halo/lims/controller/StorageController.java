@@ -6,17 +6,28 @@ import com.halo.lims.service.GcsService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.file.Paths;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 @Slf4j
 @RestController
 @RequestMapping("/api/storage")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('ADMIN', 'DOCTOR', 'TECHNICIAN', 'RECEPTIONIST')")
 public class StorageController {
+
+    private static final long MAX_FILE_SIZE = 25 * 1024 * 1024; // 25 MB
+    private static final List<String> ALLOWED_MIME_TYPES = List.of(
+            "image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"
+    );
 
     private final GcsService gcsService;
     private final MediaAssetRepository mediaAssetRepository;
@@ -34,24 +45,37 @@ public class StorageController {
             return ResponseEntity.badRequest().body(Map.of("error", "Received empty file"));
         }
 
-        try {
-            log.info("Received upload request for file: {}, size: {}", file.getOriginalFilename(), file.getSize());
+        if (file.getSize() > MAX_FILE_SIZE) {
+            return ResponseEntity.badRequest().body(Map.of("error", "File size exceeds 25MB limit"));
+        }
 
-            String safeFileName = (file.getOriginalFilename() == null || file.getOriginalFilename().isBlank())
-                ? ("upload_" + System.currentTimeMillis())
-                : file.getOriginalFilename();
-            String safeMimeType = (file.getContentType() == null || file.getContentType().isBlank())
+        String rawMimeType = file.getContentType();
+        String safeMimeType = (rawMimeType == null || rawMimeType.isBlank())
                 ? "application/octet-stream"
-                : file.getContentType();
-            
-            // Determine folder based on filename or other context if needed
+                : rawMimeType.toLowerCase(Locale.ROOT);
+
+        if (!ALLOWED_MIME_TYPES.contains(safeMimeType)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Unsupported file type. Only JPEG, PNG, WEBP, GIF, and PDF are allowed"));
+        }
+
+        try {
+            // Sanitize filename: extract leaf filename and strip path traversal characters
+            String rawFileName = file.getOriginalFilename();
+            String leafName = (rawFileName != null && !rawFileName.isBlank())
+                    ? Paths.get(rawFileName).getFileName().toString()
+                    : "upload";
+            String sanitizedLeaf = leafName.replaceAll("[^a-zA-Z0-9._-]", "_");
+            String safeFileName = UUID.randomUUID().toString().substring(0, 8) + "_" + sanitizedLeaf;
+
+            log.info("Received upload request for sanitized file: {}, size: {}", safeFileName, file.getSize());
+
             String folder = "uploads/";
-            
+
             String url = gcsService.uploadFile(
-                    file.getBytes(), 
-                safeMimeType,
-                    folder, 
-                safeFileName
+                    file.getBytes(),
+                    safeMimeType,
+                    folder,
+                    safeFileName
             );
 
             boolean inlineStorage = url != null && url.startsWith("data:");
@@ -72,7 +96,7 @@ public class StorageController {
                     .storageProvider(inlineStorage ? "INLINE" : "GCS")
                     .storagePath(limit(safeStoragePath, 1024))
                     .build();
-            
+
             MediaAsset savedAsset = mediaAssetRepository.save(asset);
 
             return ResponseEntity.ok(Map.of(

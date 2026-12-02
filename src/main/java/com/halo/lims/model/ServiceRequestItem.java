@@ -31,6 +31,10 @@ public class ServiceRequestItem {
     @JoinColumn(name = "panel_id")
     private TestPanel panel;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "package_id")
+    private TestPackage testPackage;
+
     @Column(length = 50)
     private String status; // Status of this specific test/panel within the order
 
@@ -52,6 +56,9 @@ public class ServiceRequestItem {
 
     public TestPanel getPanel() { return panel; }
     public void setPanel(TestPanel panel) { this.panel = panel; }
+
+    public TestPackage getTestPackage() { return testPackage; }
+    public void setTestPackage(TestPackage testPackage) { this.testPackage = testPackage; }
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }

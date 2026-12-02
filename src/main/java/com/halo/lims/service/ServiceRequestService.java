@@ -47,6 +47,7 @@ public class ServiceRequestService {
     private final SpecimenService specimenService;
     private final OrganizationAnalyteInterpretationRuleService organizationAnalyteInterpretationRuleService;
     private final OrganizationTestAnalyteRepository organizationTestAnalyteRepository;
+    private final TestPackageRepository testPackageRepository;
 
     public ServiceRequestService(ServiceRequestRepository serviceRequestRepository,
                                  ServiceRequestItemRepository serviceRequestItemRepository,
@@ -56,7 +57,7 @@ public class ServiceRequestService {
                                  TestRepository testRepository,
                                  OrganizationTestRepository organizationTestRepository,
                                  OrganizationTestService organizationTestService, SecurityService securityService, TestAnalyteRepository testAnalyteRepository, ReferenceRangeRepository referenceRangeRepository, SpecimenService specimenService,
-                                 OrganizationAnalyteInterpretationRuleService organizationAnalyteInterpretationRuleService, OrganizationTestAnalyteRepository organizationTestAnalyteRepository) {
+                                 OrganizationAnalyteInterpretationRuleService organizationAnalyteInterpretationRuleService, OrganizationTestAnalyteRepository organizationTestAnalyteRepository, TestPackageRepository testPackageRepository) {
         this.serviceRequestRepository = serviceRequestRepository;
         this.serviceRequestItemRepository = serviceRequestItemRepository;
         this.patientRepository = patientRepository;
@@ -71,6 +72,7 @@ public class ServiceRequestService {
         this.specimenService = specimenService;
         this.organizationAnalyteInterpretationRuleService = organizationAnalyteInterpretationRuleService;
         this.organizationTestAnalyteRepository = organizationTestAnalyteRepository;
+        this.testPackageRepository = testPackageRepository;
     }
 
     @Transactional
@@ -135,10 +137,14 @@ public class ServiceRequestService {
                 }
                 // --- End Lab-specific Test Catalog Check ---
 
+                TestPackage testPackage = null;
+                if (testSpecimenRequest.getPackageId() != null) {
+                    testPackage = testPackageRepository.findById(testSpecimenRequest.getPackageId()).orElse(null);
+                }
                 ServiceRequestItem item = ServiceRequestItem.builder()
                         .serviceRequest(savedServiceRequest)
                         .test(test)
-                        .panel(null) // Assuming individual tests, not panels
+                        .testPackage(testPackage)
                         .status("requested")
                         .build();
                 items.add(item);
@@ -226,10 +232,14 @@ public class ServiceRequestService {
                         throw new IllegalArgumentException("Test '" + test.getTestName() + "' (ID: " + testSpecimenRequest.getTestId() + ") is disabled for organization ID: " + organizationId);
                     }
 
+                    TestPackage testPackage = null;
+                    if (testSpecimenRequest.getPackageId() != null) {
+                        testPackage = testPackageRepository.findById(testSpecimenRequest.getPackageId()).orElse(null);
+                    }
                     ServiceRequestItem item = ServiceRequestItem.builder()
                             .serviceRequest(serviceRequest)
                             .test(test)
-                            .panel(null)
+                            .testPackage(testPackage)
                             .status("requested")
                             .build();
                     newItems.add(item);

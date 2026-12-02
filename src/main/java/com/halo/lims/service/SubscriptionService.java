@@ -571,6 +571,8 @@ public class SubscriptionService {
                 .cycleStart(payment.getCycleStart())
                 .cycleEnd(payment.getCycleEnd())
                 .notes(payment.getNotes())
+                .paymentMethod(payment.getPaymentMethod())
+                .referenceNumber(payment.getReferenceNumber())
                 .createdAt(payment.getCreatedAt())
                 .build();
     }

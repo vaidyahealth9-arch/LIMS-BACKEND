@@ -1,6 +1,7 @@
 package com.halo.lims.service;
 
 import com.halo.lims.constant.EncounterStatus;
+import com.halo.lims.dto.encounter.EncounterCreateRequest;
 import com.halo.lims.dto.encounter.EncounterDetailResponse;
 import com.halo.lims.dto.encounter.EncounterResponse;
 import com.halo.lims.dto.report.ReportApprovalStatusResponse;
@@ -8,11 +9,13 @@ import com.halo.lims.model.Bill;
 import com.halo.lims.model.Encounter;
 import com.halo.lims.model.Organization;
 import com.halo.lims.model.Patient;
+import com.halo.lims.model.ReferringDoctor;
 import com.halo.lims.model.Practitioner;
 import com.halo.lims.model.ServiceRequest;
 import com.halo.lims.repository.BillRepository;
 import com.halo.lims.repository.EncounterRepository;
 import com.halo.lims.repository.OrganizationRepository;
+import com.halo.lims.repository.ReferringDoctorRepository;
 import com.halo.lims.repository.PatientRepository;
 import com.halo.lims.repository.ServiceRequestItemRepository;
 import com.halo.lims.repository.ServiceRequestRepository;
@@ -34,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -53,6 +57,7 @@ class EncounterServiceTest {
     @Mock private ReportApprovalService reportApprovalService;
     @Mock private ReportService reportService;
     @Mock private IdentifierGenerationService identifierGenerationService;
+    @Mock private ReferringDoctorRepository referringDoctorRepository;
 
     @BeforeEach
     void setUp() {
@@ -183,6 +188,87 @@ class EncounterServiceTest {
         assertEquals(List.of(), response.getServiceRequestIds());
         assertEquals(List.of(), response.getSpecimenBarcodes());
         verify(specimenRepository, org.mockito.Mockito.never()).findByServiceRequestIn(any());
+    }
+
+    @Test
+    void createEncounter_shouldAutoCreateReferringDoctorWhenNotFound() {
+        Encounter encounter = buildEncounter("arrived");
+        Organization org = encounter.getServiceProvider();
+        Patient patient = encounter.getPatient();
+
+        EncounterCreateRequest request = new EncounterCreateRequest();
+        request.setPatientId(patient.getId());
+        request.setServiceProviderId(org.getId());
+        request.setStartTime(OffsetDateTime.now());
+        request.setStatus("ARRIVED");
+        request.setEncounterClass("AMB");
+        request.setReferenceDoctor("  Dr. Priya Sharma  ");
+
+        ReferringDoctor savedDoc = ReferringDoctor.builder()
+                .id(55L)
+                .organization(org)
+                .doctorName("Dr. Priya Sharma")
+                .isActive(true)
+                .build();
+
+        when(patientRepository.findById(patient.getId())).thenReturn(Optional.of(patient));
+        when(organizationRepository.findById(org.getId())).thenReturn(Optional.of(org));
+        when(securityService.isUserInOrganization(org.getId())).thenReturn(true);
+        when(identifierGenerationService.generateEncounterValue(org.getId(), 3)).thenReturn("ENC-100");
+        when(referringDoctorRepository.findFirstByOrganizationAndDoctorNameIgnoreCase(org, "Dr. Priya Sharma"))
+                .thenReturn(Optional.empty());
+        when(referringDoctorRepository.save(any(ReferringDoctor.class))).thenReturn(savedDoc);
+        when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> {
+            Encounter saved = inv.getArgument(0);
+            saved.setId(100);
+            return saved;
+        });
+
+        EncounterResponse response = encounterService.createEncounter(request);
+
+        assertEquals("Dr. Priya Sharma", response.getReferenceDoctor());
+        assertEquals(55L, response.getReferringDoctorId());
+        verify(referringDoctorRepository).save(any(ReferringDoctor.class));
+    }
+
+    @Test
+    void createEncounter_shouldLinkExistingReferringDoctorWhenIdProvided() {
+        Encounter encounter = buildEncounter("arrived");
+        Organization org = encounter.getServiceProvider();
+        Patient patient = encounter.getPatient();
+
+        ReferringDoctor existingDoc = ReferringDoctor.builder()
+                .id(77L)
+                .organization(org)
+                .doctorName("Dr. Arjun Mehta")
+                .isActive(true)
+                .build();
+
+        EncounterCreateRequest request = new EncounterCreateRequest();
+        request.setPatientId(patient.getId());
+        request.setServiceProviderId(org.getId());
+        request.setStartTime(OffsetDateTime.now());
+        request.setStatus("ARRIVED");
+        request.setEncounterClass("AMB");
+        request.setReferringDoctorId(77L);
+        request.setReferenceDoctor("Dr. Arjun Mehta");
+
+        when(patientRepository.findById(patient.getId())).thenReturn(Optional.of(patient));
+        when(organizationRepository.findById(org.getId())).thenReturn(Optional.of(org));
+        when(securityService.isUserInOrganization(org.getId())).thenReturn(true);
+        when(identifierGenerationService.generateEncounterValue(org.getId(), 3)).thenReturn("ENC-101");
+        when(referringDoctorRepository.findById(77L)).thenReturn(Optional.of(existingDoc));
+        when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> {
+            Encounter saved = inv.getArgument(0);
+            saved.setId(101);
+            return saved;
+        });
+
+        EncounterResponse response = encounterService.createEncounter(request);
+
+        assertEquals("Dr. Arjun Mehta", response.getReferenceDoctor());
+        assertEquals(77L, response.getReferringDoctorId());
+        verify(referringDoctorRepository, never()).save(any(ReferringDoctor.class));
     }
 
     private Encounter buildEncounter(String status) {

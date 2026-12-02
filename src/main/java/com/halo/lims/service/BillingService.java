@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.Set;
+import java.util.HashSet;
 
 @Service
 public class BillingService {
@@ -44,6 +46,7 @@ public class BillingService {
     private final SecurityService securityService;
     private final AesGcmEncryptionUtil aesGcmEncryptionUtil; // For PII decryption
     private final IdentifierGenerationService identifierGenerationService;
+    private final BillLineItemRepository billLineItemRepository;
 
     public BillingService(BillRepository billRepository,
                           EncounterRepository encounterRepository,
@@ -52,7 +55,8 @@ public class BillingService {
                           OrganizationTestRepository organizationTestRepository, OrganizationRepository organizationRepository,
                           SecurityService securityService,
                           AesGcmEncryptionUtil aesGcmEncryptionUtil,
-                          IdentifierGenerationService identifierGenerationService) {
+                          IdentifierGenerationService identifierGenerationService,
+                          BillLineItemRepository billLineItemRepository) {
         this.billRepository = billRepository;
         this.encounterRepository = encounterRepository;
         this.serviceRequestRepository = serviceRequestRepository;
@@ -62,6 +66,7 @@ public class BillingService {
         this.securityService = securityService;
         this.aesGcmEncryptionUtil = aesGcmEncryptionUtil;
         this.identifierGenerationService = identifierGenerationService;
+        this.billLineItemRepository = billLineItemRepository;
     }
 
     /**
@@ -105,6 +110,8 @@ public class BillingService {
                 .stream()
                 .collect(Collectors.toMap(ot -> ot.getTest().getId(), ot -> ot));
 
+        List<BillLineItem> snapshotLineItems = new ArrayList<>();
+        Set<Long> processedPackageIds = new HashSet<>();
         for (ServiceRequest sr : serviceRequests) {
             if (!sr.getPatient().getId().equals(patient.getId())) {
                 throw new IllegalArgumentException("Service Request " + sr.getId() + " does not belong to patient " + patient.getId());
@@ -118,15 +125,42 @@ public class BillingService {
                     .toList();
 
             for (ServiceRequestItem item : srItems) {
-                OrganizationTest orgTest = orgTestMap.get(item.getTest().getId());
-                if (orgTest == null) {
-                    throw new RuntimeException("Test '" + item.getTest().getTestName() + "' is not configured for organization " + organization.getOrganizationName());
+                if (item.getTestPackage() != null) {
+                    Long pkgId = item.getTestPackage().getId();
+                    if (!processedPackageIds.contains(pkgId)) {
+                        processedPackageIds.add(pkgId);
+                        BigDecimal pkgPrice = item.getTestPackage().getPrice() != null ? item.getTestPackage().getPrice() : BigDecimal.ZERO;
+                        totalAmount = totalAmount.add(pkgPrice);
+                        snapshotLineItems.add(BillLineItem.builder()
+                                .serviceRequestId(sr.getId())
+                                .sourceType("PACKAGE")
+                                .sourceId(pkgId)
+                                .itemNameSnapshot(item.getTestPackage().getPackageName())
+                                .unitPriceSnapshot(pkgPrice)
+                                .quantity(1)
+                                .lineTotalSnapshot(pkgPrice)
+                                .build());
+                    }
+                } else {
+                    OrganizationTest orgTest = orgTestMap.get(item.getTest().getId());
+                    if (orgTest == null) {
+                        throw new RuntimeException("Test '" + item.getTest().getTestName() + "' is not configured for organization " + organization.getOrganizationName());
+                    }
+                    if (!orgTest.getIsEnabled()) {
+                        throw new IllegalArgumentException("Test '" + item.getTest().getTestName() + "' is disabled for organization " + organization.getOrganizationName());
+                    }
+                    BigDecimal itemPrice = orgTest.getPrice() != null ? orgTest.getPrice() : BigDecimal.ZERO;
+                    totalAmount = totalAmount.add(itemPrice);
+                    snapshotLineItems.add(BillLineItem.builder()
+                            .serviceRequestId(sr.getId())
+                            .sourceType("TEST")
+                            .sourceId(item.getTest().getId().longValue())
+                            .itemNameSnapshot(item.getTest().getTestName())
+                            .unitPriceSnapshot(itemPrice)
+                            .quantity(1)
+                            .lineTotalSnapshot(itemPrice)
+                            .build());
                 }
-                if (!orgTest.getIsEnabled()) {
-                    throw new IllegalArgumentException("Test '" + item.getTest().getTestName() + "' is disabled for organization " + organization.getOrganizationName());
-                }
-                BigDecimal itemPrice = orgTest.getPrice() != null ? orgTest.getPrice() : BigDecimal.ZERO;
-                totalAmount = totalAmount.add(itemPrice);
             }
         }
 
@@ -190,6 +224,13 @@ public class BillingService {
         bill.setNotes(request.getNotes());
 
         Bill savedBill = billRepository.save(bill);
+        if (billLineItemRepository != null) {
+            billLineItemRepository.deleteByBillId(savedBill.getId());
+            for (BillLineItem li : snapshotLineItems) {
+                li.setBill(savedBill);
+            }
+            billLineItemRepository.saveAll(snapshotLineItems);
+        }
         return mapToBillResponse(savedBill);
     }
 
@@ -262,14 +303,24 @@ public class BillingService {
         Map<Integer, OrganizationTest> orgTestMap = organizationTestRepository.findByOrganization_IdAndTest_IdIn(organization.getId(), testIds)
                 .stream().collect(Collectors.toMap(ot -> ot.getTest().getId(), ot -> ot));
 
+        Set<Long> processedUpdatePackageIds = new HashSet<>();
         for (ServiceRequest sr : serviceRequests) {
             List<ServiceRequestItem> srItems = allItems.stream()
                     .filter(i -> i.getServiceRequest().getId().equals(sr.getId())).toList();
             for (ServiceRequestItem item : srItems) {
-                OrganizationTest orgTest = orgTestMap.get(item.getTest().getId());
-                if (orgTest == null) throw new RuntimeException("Test '" + item.getTest().getTestName() + "' not configured");
-                BigDecimal itemPrice = orgTest.getPrice() != null ? orgTest.getPrice() : BigDecimal.ZERO;
-                newTotalAmount = newTotalAmount.add(itemPrice);
+                if (item.getTestPackage() != null) {
+                    Long pkgId = item.getTestPackage().getId();
+                    if (!processedUpdatePackageIds.contains(pkgId)) {
+                        processedUpdatePackageIds.add(pkgId);
+                        BigDecimal pkgPrice = item.getTestPackage().getPrice() != null ? item.getTestPackage().getPrice() : BigDecimal.ZERO;
+                        newTotalAmount = newTotalAmount.add(pkgPrice);
+                    }
+                } else {
+                    OrganizationTest orgTest = orgTestMap.get(item.getTest().getId());
+                    if (orgTest == null) throw new RuntimeException("Test '" + item.getTest().getTestName() + "' not configured");
+                    BigDecimal itemPrice = orgTest.getPrice() != null ? orgTest.getPrice() : BigDecimal.ZERO;
+                    newTotalAmount = newTotalAmount.add(itemPrice);
+                }
             }
         }
         
@@ -369,16 +420,44 @@ public class BillingService {
         Map<Integer, OrganizationTest> orgTestMap = organizationTestRepository.findByOrganization_IdAndTest_IdIn(organization.getId(), testIds)
                 .stream().collect(Collectors.toMap(ot -> ot.getTest().getId(), ot -> ot));
 
+        Map<Long, List<String>> packageTestNames = allItems.stream()
+                .filter(i -> i.getTestPackage() != null)
+                .collect(Collectors.groupingBy(
+                        i -> i.getTestPackage().getId(),
+                        Collectors.mapping(i -> i.getTest().getTestName(), Collectors.toList())
+                ));
+
         List<BillableServiceRequest> billableServiceRequests = new ArrayList<>();
+        Set<Long> processedPackageIds = new HashSet<>();
         for (ServiceRequest sr : serviceRequests) {
             List<ServiceRequestItem> srItems = allItems.stream()
                     .filter(i -> i.getServiceRequest().getId().equals(sr.getId())).toList();
             List<BillableTest> billableTests = new ArrayList<>();
             for (ServiceRequestItem item : srItems) {
-                Test test = item.getTest();
-                OrganizationTest orgTest = orgTestMap.get(test.getId());
-                BigDecimal price = orgTest != null ? orgTest.getPrice() : null;
-                billableTests.add(new BillableTest(test.getId(), test.getTestName(), price));
+                if (item.getTestPackage() != null) {
+                    Long pkgId = item.getTestPackage().getId();
+                    if (!processedPackageIds.contains(pkgId)) {
+                        processedPackageIds.add(pkgId);
+                        BigDecimal pkgPrice = item.getTestPackage().getPrice() != null
+                                ? item.getTestPackage().getPrice()
+                                : BigDecimal.ZERO;
+                        billableTests.add(new BillableTest(
+                                null,
+                                item.getTestPackage().getPackageName(),
+                                pkgPrice,
+                                "PACKAGE",
+                                pkgId,
+                                packageTestNames.getOrDefault(pkgId, List.of())
+                        ));
+                    }
+                } else {
+                    Test test = item.getTest();
+                    OrganizationTest orgTest = orgTestMap.get(test.getId());
+                    BigDecimal price = orgTest != null && orgTest.getPrice() != null
+                            ? orgTest.getPrice()
+                            : BigDecimal.ZERO;
+                    billableTests.add(new BillableTest(test.getId(), test.getTestName(), price));
+                }
             }
             billableServiceRequests.add(new BillableServiceRequest(sr.getId(), billableTests));
         }

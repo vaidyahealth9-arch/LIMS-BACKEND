@@ -13,4 +13,5 @@ import java.util.Optional;
 public interface OrganizationRepository extends JpaRepository<Organization, Integer> {
     Optional<Organization> findByLocalIdentifierValue(@NotBlank(message = "Local identifier value is required (e.g., your internal lab code)") @Size(max = 255) String localIdentifierValue);
     List<Organization> findByOrgType(String orgType);
+    List<Organization> findByParentOrganization(Organization parent);
 }

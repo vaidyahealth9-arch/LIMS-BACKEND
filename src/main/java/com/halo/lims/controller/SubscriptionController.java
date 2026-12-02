@@ -213,8 +213,8 @@ public class SubscriptionController {
         try {
             log.info("Received Razorpay webhook");
 
-            // Verify signature (permissive if webhook secret not configured in local dev)
-            if (signature != null && !razorpayService.verifyWebhookSignature(payload, signature)) {
+            // Strictly verify webhook signature
+            if (signature == null || !razorpayService.verifyWebhookSignature(payload, signature)) {
                 log.error("Invalid Razorpay webhook signature — rejecting event");
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                         .body(Map.of("success", false, "message", "Invalid signature"));

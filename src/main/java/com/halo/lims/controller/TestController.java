@@ -37,7 +37,7 @@ public class TestController {
     @PreAuthorize("hasAnyRole('ADMIN', 'TECHNICIAN', 'DOCTOR')")
     public ResponseEntity<TestResponse> createTest(@Valid @RequestBody TestCreateRequest request) {
         User user = securityService.getAuthenticatedUser();
-        if (!user.getRoles().contains("ADMIN")) {
+        if (!user.getRoles().contains("SUPER_ADMIN")) {
             request.setOrganizationId(user.getOrganization().getId());
         }
         TestResponse response = testService.createTest(request);
@@ -103,7 +103,7 @@ public class TestController {
      * @param id The ID of the Test to delete.
      */
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Void> deleteTest(@PathVariable Integer id) {
         testService.deleteTest(id);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);

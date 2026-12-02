@@ -29,7 +29,7 @@ public class UnitController {
      * @return The created UnitResponse.
      */
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<UnitResponse> createUnit(@Valid @RequestBody UnitCreateRequest request) {
         UnitResponse response = unitService.createUnit(request);
         return new ResponseEntity<>(response, HttpStatus.CREATED);
@@ -43,7 +43,7 @@ public class UnitController {
      * @return The updated UnitResponse.
      */
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<UnitResponse> updateUnit(@PathVariable Integer id, @Valid @RequestBody UnitUpdateRequest request) {
         UnitResponse response = unitService.updateUnit(id, request);
         return new ResponseEntity<>(response, HttpStatus.OK);
@@ -81,7 +81,7 @@ public class UnitController {
      * @return No content response.
      */
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Void> deleteUnit(@PathVariable Integer id) {
         unitService.deleteUnit(id);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);

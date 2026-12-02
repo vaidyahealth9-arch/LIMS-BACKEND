@@ -32,7 +32,7 @@ public class TestAnalyte {
     private String analyteName;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "parent_test_id", nullable = false)
+    @JoinColumn(name = "parent_test_id")
     private Test parentTest;
 
     @Column(name = "loinc_code", unique = true, length = 50)

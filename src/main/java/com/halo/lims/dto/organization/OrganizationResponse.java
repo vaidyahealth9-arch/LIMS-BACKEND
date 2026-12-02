@@ -1,6 +1,7 @@
 package com.halo.lims.dto.organization;
 
 import java.time.OffsetDateTime;
+import java.math.BigDecimal;
 
 public class OrganizationResponse {
     private Integer id;
@@ -24,6 +25,9 @@ public class OrganizationResponse {
     private Integer reportFooterHeightMm;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
+    private Integer parentOrganizationId;
+    private Boolean isCollectionCentre;
+    private BigDecimal b2bDiscountPercent;
 
     public OrganizationResponse() {}
 
@@ -90,4 +94,13 @@ public class OrganizationResponse {
 
     public OffsetDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(OffsetDateTime updatedAt) { this.updatedAt = updatedAt; }
+
+    public Integer getParentOrganizationId() { return parentOrganizationId; }
+    public void setParentOrganizationId(Integer parentOrganizationId) { this.parentOrganizationId = parentOrganizationId; }
+
+    public Boolean getIsCollectionCentre() { return isCollectionCentre; }
+    public void setIsCollectionCentre(Boolean isCollectionCentre) { this.isCollectionCentre = isCollectionCentre; }
+
+    public BigDecimal getB2bDiscountPercent() { return b2bDiscountPercent; }
+    public void setB2bDiscountPercent(BigDecimal b2bDiscountPercent) { this.b2bDiscountPercent = b2bDiscountPercent; }
 }

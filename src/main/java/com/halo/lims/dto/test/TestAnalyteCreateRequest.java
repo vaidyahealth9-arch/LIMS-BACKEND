@@ -9,7 +9,6 @@ import jakarta.validation.constraints.Size;
 public class TestAnalyteCreateRequest {
     private Integer organizationId;
 
-    @NotBlank(message = "Analyte code is required")
     @Size(max = 100)
     private String analyteCode;
 
@@ -17,8 +16,6 @@ public class TestAnalyteCreateRequest {
     @Size(max = 255)
     private String analyteName;
 
-    @NotNull(message = "Parent Test ID is required")
-    @Min(value = 1, message = "Parent Test ID must be positive")
     private Integer parentTestId;
 
     @Size(max = 50)

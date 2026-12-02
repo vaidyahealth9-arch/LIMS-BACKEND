@@ -53,6 +53,10 @@ public class AuthController {
             User user = userRepository.findByUsername(userDetails.getUsername())
                     .orElseThrow(() -> new Exception("User not found after authentication"));
 
+            if (isOrganizationSuspendedForUser(user)) {
+                return ResponseEntity.status(403).body("Organization account is suspended. Please contact support.");
+            }
+
             logger.info("User {} authenticated successfully", authenticationRequest.getUsername());
 
             return ResponseEntity.ok(new LoginResponse(
@@ -98,6 +102,10 @@ public class AuthController {
         User user = userRepository.findByUsername(userDetails.getUsername())
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
+        if (isOrganizationSuspendedForUser(user)) {
+            return ResponseEntity.status(403).body("Organization account is suspended. Please contact support.");
+        }
+
         return ResponseEntity.ok(new LoginResponse(
                 token,
                 user.getId(),
@@ -112,5 +120,14 @@ public class AuthController {
     public ResponseEntity<?> logoutUser() {
         SecurityContextHolder.clearContext();
         return ResponseEntity.ok("Logout successful");
+    }
+
+    private boolean isOrganizationSuspendedForUser(User user) {
+        if (user == null || user.getOrganization() == null) {
+            return false;
+        }
+        boolean isSuperAdmin = user.getRoles() != null && user.getRoles().stream()
+                .anyMatch(r -> "SUPER_ADMIN".equalsIgnoreCase(r));
+        return !isSuperAdmin && Boolean.FALSE.equals(user.getOrganization().getIsActive());
     }
 }

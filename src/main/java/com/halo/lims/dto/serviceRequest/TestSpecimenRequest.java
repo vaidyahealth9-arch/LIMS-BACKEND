@@ -16,6 +16,8 @@ public class TestSpecimenRequest {
     @Min(1)
     private Integer numberOfSpecimens;
 
+    private Long packageId;
+
     public TestSpecimenRequest() {}
 
     // Getters and Setters
@@ -27,4 +29,7 @@ public class TestSpecimenRequest {
 
     public Integer getNumberOfSpecimens() { return numberOfSpecimens; }
     public void setNumberOfSpecimens(Integer numberOfSpecimens) { this.numberOfSpecimens = numberOfSpecimens; }
+
+    public Long getPackageId() { return packageId; }
+    public void setPackageId(Long packageId) { this.packageId = packageId; }
 }

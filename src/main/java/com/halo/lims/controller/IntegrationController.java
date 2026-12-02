@@ -33,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Optional;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,7 +82,29 @@ public class IntegrationController {
         this.reportStorageLocalBasePath = reportStorageLocalBasePath;
     }
 
+    private boolean isReportAuthorized(ServiceRequest req) {
+        if (req == null) return false;
+        if (req.getEncounter() != null) {
+            String encStatus = req.getEncounter().getStatus();
+            if (encStatus != null) {
+                String s = encStatus.trim().toLowerCase();
+                if ("approved".equals(s) || "completed".equals(s)) {
+                    return true;
+                }
+            }
+        }
+        Optional<DiagnosticReport> rep = diagnosticReportRepository.findByServiceRequest_Id(req.getId());
+        if (rep.isPresent()) {
+            String repStatus = rep.get().getStatus();
+            if (repStatus != null && "final".equalsIgnoreCase(repStatus.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @GetMapping("/storage-mode")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Map<String, String>> getStorageMode() {
         Map<String, String> response = new LinkedHashMap<>();
         response.put("provider", reportStorageProvider);
@@ -109,6 +132,11 @@ public class IntegrationController {
             for (ServiceRequest req : requests) {
                 // Skip cancelled or empty requests
                 if ("cancelled".equalsIgnoreCase(req.getStatus())) {
+                    continue;
+                }
+                // Strict privacy barrier: Observations and reports must only be accessible to PHR
+                // after the doctor/pathologist has authorized/signed off.
+                if (!isReportAuthorized(req)) {
                     continue;
                 }
 
@@ -164,6 +192,9 @@ public class IntegrationController {
         }
         if (!canAccessServiceRequest(req, mobile)) {
             return ResponseEntity.notFound().build();
+        }
+        if (!isReportAuthorized(req)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Report results have not yet been approved by a pathologist.");
         }
 
         ReportDetailsIntegrationDto dto = new ReportDetailsIntegrationDto();
@@ -249,6 +280,9 @@ public class IntegrationController {
         ServiceRequest req = serviceRequestRepository.findById(id).orElse(null);
         if (req == null || !canAccessServiceRequest(req, mobile)) {
             return ResponseEntity.notFound().build();
+        }
+        if (!isReportAuthorized(req)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Report PDF is unavailable until approved by a pathologist.");
         }
 
         byte[] pdfBytes;
@@ -348,6 +382,9 @@ public class IntegrationController {
         Map<String, List<com.halo.lims.model.Observation>> byAnalyte = new LinkedHashMap<>();
         for (com.halo.lims.model.Observation obs : observations) {
             if (obs.getAnalyte() == null || obs.getValueNumeric() == null || obs.getStatus().equalsIgnoreCase("cancelled")) continue;
+            // Strict privacy barrier: Only include observations from authorized/approved reports
+            if (!"final".equalsIgnoreCase(obs.getStatus())) continue;
+            if (obs.getServiceRequest() != null && !isReportAuthorized(obs.getServiceRequest())) continue;
             String analyteName = obs.getAnalyte().getAnalyteName();
             byAnalyte.computeIfAbsent(analyteName, k -> new ArrayList<>()).add(obs);
         }

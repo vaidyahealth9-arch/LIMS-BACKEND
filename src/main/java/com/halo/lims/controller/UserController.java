@@ -43,7 +43,7 @@ public class UserController {
      * @return The updated UserResponse.
      */
     @PutMapping("/{id}")
-//    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<UserResponse> updateUser(@PathVariable Integer id, @Valid @RequestBody UserUpdateRequest request) {
         UserResponse response = userService.updateUser(id, request);
         return new ResponseEntity<>(response, HttpStatus.OK);
@@ -95,7 +95,7 @@ public class UserController {
      * @return A list of UserResponses.
      */
     @GetMapping("/by-organization/{organizationId}")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<List<UserResponse>> getUsersByOrganization(@PathVariable Integer organizationId) {
         List<UserResponse> responses = userService.getUsersByOrganization(organizationId);
         return new ResponseEntity<>(responses, HttpStatus.OK);

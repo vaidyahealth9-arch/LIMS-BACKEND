@@ -32,6 +32,8 @@ public class EncounterCreateRequest {
     @Size(max = 100)
     private String referenceDoctor;
 
+    private Long referringDoctorId;
+
     public EncounterCreateRequest() {}
 
     public EncounterCreateRequest(Integer patientId, OffsetDateTime startTime, OffsetDateTime endTime, String status, String encounterClass, Integer serviceProviderId, String referenceDoctor) {
@@ -69,6 +71,9 @@ public class EncounterCreateRequest {
 
     public String getReferenceDoctor() { return referenceDoctor; }
     public void setReferenceDoctor(String referenceDoctor) { this.referenceDoctor = referenceDoctor; }
+
+    public Long getReferringDoctorId() { return referringDoctorId; }
+    public void setReferringDoctorId(Long referringDoctorId) { this.referringDoctorId = referringDoctorId; }
 
     public static class EncounterCreateRequestBuilder {
         private Integer patientId;

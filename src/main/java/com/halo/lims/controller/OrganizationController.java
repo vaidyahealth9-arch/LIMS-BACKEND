@@ -29,7 +29,7 @@ public class OrganizationController {
      * @return The created OrganizationResponse.
      */
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<OrganizationResponse> createOrganization(@Valid @RequestBody OrganizationCreateRequest request) {
         OrganizationResponse response = organizationService.createOrganization(request);
         return new ResponseEntity<>(response, HttpStatus.CREATED);
@@ -37,26 +37,33 @@ public class OrganizationController {
 
     /**
      * Retrieves an organization by its ID.
-    * Accessible by ADMIN.
+     * Accessible by SUPER_ADMIN or users belonging to the organization.
      * @param id The ID of the organization.
      * @return The OrganizationResponse.
      */
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN') or @securityService.isUserInOrganization(#id)")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or @securityService.isUserInOrganization(#id)")
     public ResponseEntity<OrganizationResponse> getOrganizationById(@PathVariable Integer id) {
         OrganizationResponse response = organizationService.getOrganizationById(id);
         return new ResponseEntity<>(response, HttpStatus.OK);
     }
 
+    @GetMapping("/{id}/satellite-branches")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or @securityService.isUserInOrganization(#id)")
+    public ResponseEntity<List<OrganizationResponse>> getSatelliteBranches(@PathVariable Integer id) {
+        List<OrganizationResponse> branches = organizationService.getSatelliteBranches(id);
+        return ResponseEntity.ok(branches);
+    }
+
     /**
      * Updates report branding assets (header/footer images) for an organization.
-    * Accessible by ADMIN within the same organization.
+     * Accessible by SUPER_ADMIN or ADMIN within the same organization.
      * @param id The organization ID.
      * @param request The branding payload.
      * @return Updated OrganizationResponse.
      */
     @PatchMapping("/{id}/report-branding")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or (hasRole('ADMIN') and @securityService.isUserInOrganization(#id))")
     public ResponseEntity<OrganizationResponse> updateOrganizationReportBranding(
             @PathVariable Integer id,
             @Valid @RequestBody OrganizationReportBrandingUpdateRequest request) {
@@ -66,11 +73,11 @@ public class OrganizationController {
 
     /**
      * Retrieves all organizations.
-     * Only accessible by ADMIN role.
+     * Only accessible by SUPER_ADMIN role.
      * @return A list of OrganizationResponses.
      */
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<List<OrganizationResponse>> getAllOrganizations() {
         List<OrganizationResponse> responses = organizationService.getAllOrganizations();
         return new ResponseEntity<>(responses, HttpStatus.OK);

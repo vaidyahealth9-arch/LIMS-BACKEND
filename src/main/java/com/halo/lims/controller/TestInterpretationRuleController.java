@@ -23,14 +23,14 @@ public class TestInterpretationRuleController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')") // Only Admin can define global interpretation rules
+    @PreAuthorize("hasRole('SUPER_ADMIN')") // Only Admin can define global interpretation rules
     public ResponseEntity<TestInterpretationRuleResponse> createTestInterpretationRule(@Valid @RequestBody TestInterpretationRuleCreateRequest request) {
         TestInterpretationRuleResponse response = testInterpretationRuleService.createTestInterpretationRule(request);
         return new ResponseEntity<>(response, HttpStatus.CREATED);
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')") // Only Admin can update global interpretation rules
+    @PreAuthorize("hasRole('SUPER_ADMIN')") // Only Admin can update global interpretation rules
     public ResponseEntity<TestInterpretationRuleResponse> updateTestInterpretationRule(@PathVariable Integer id, @Valid @RequestBody TestInterpretationRuleUpdateRequest request) {
         TestInterpretationRuleResponse response = testInterpretationRuleService.updateTestInterpretationRule(id, request);
         return new ResponseEntity<>(response, HttpStatus.OK);
@@ -58,7 +58,7 @@ public class TestInterpretationRuleController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')") // Only Admin can delete global interpretation rules
+    @PreAuthorize("hasRole('SUPER_ADMIN')") // Only Admin can delete global interpretation rules
     public ResponseEntity<Void> deleteTestInterpretationRule(@PathVariable Integer id) {
         testInterpretationRuleService.deleteTestInterpretationRule(id);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);

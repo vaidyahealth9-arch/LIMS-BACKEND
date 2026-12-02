@@ -21,11 +21,20 @@ public class ReferenceRangeCreateRequest {
     @Min(value = 0, message = "Maximum age must be non-negative")
     private Integer maxAgeYears;
 
+    @Min(value = 0, message = "Minimum age days must be non-negative")
+    private Integer minAgeDays;
+
+    @Min(value = 0, message = "Maximum age days must be non-negative")
+    private Integer maxAgeDays;
+
     @DecimalMin(value = "0.0", inclusive = false, message = "Low value must be positive")
     private BigDecimal lowValue;
 
     @DecimalMin(value = "0.0", inclusive = false, message = "High value must be positive")
     private BigDecimal highValue;
+
+    private BigDecimal criticalLow;
+    private BigDecimal criticalHigh;
 
     @Size(max = 255)
     private String textRange;
@@ -53,6 +62,18 @@ public class ReferenceRangeCreateRequest {
 
     public BigDecimal getHighValue() { return highValue; }
     public void setHighValue(BigDecimal highValue) { this.highValue = highValue; }
+
+    public Integer getMinAgeDays() { return minAgeDays; }
+    public void setMinAgeDays(Integer minAgeDays) { this.minAgeDays = minAgeDays; }
+
+    public Integer getMaxAgeDays() { return maxAgeDays; }
+    public void setMaxAgeDays(Integer maxAgeDays) { this.maxAgeDays = maxAgeDays; }
+
+    public BigDecimal getCriticalLow() { return criticalLow; }
+    public void setCriticalLow(BigDecimal criticalLow) { this.criticalLow = criticalLow; }
+
+    public BigDecimal getCriticalHigh() { return criticalHigh; }
+    public void setCriticalHigh(BigDecimal criticalHigh) { this.criticalHigh = criticalHigh; }
 
     public String getTextRange() { return textRange; }
     public void setTextRange(String textRange) { this.textRange = textRange; }

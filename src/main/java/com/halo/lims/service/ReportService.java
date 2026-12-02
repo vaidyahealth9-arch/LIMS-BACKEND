@@ -119,7 +119,8 @@ public class ReportService {
         DiagnosticReport report = diagnosticReportRepository.findByServiceRequest_Id(serviceRequestId).orElse(null);
         OffsetDateTime clinicalLastModified = getClinicalLastModified(serviceRequestId);
         
-        boolean isFresh = !"development".equalsIgnoreCase(System.getenv("ENVIRONMENT"))
+        boolean isFresh = withHeader
+                && !"development".equalsIgnoreCase(System.getenv("ENVIRONMENT"))
                 && report != null 
                 && report.getReportGcsUrl() != null 
                 && storedReferenceMatchesType(report.getReportGcsUrl(), normalizedReportType)
@@ -137,6 +138,9 @@ public class ReportService {
 
         // Otherwise, generate, upload and persist
         byte[] pdf = buildUnifiedPdfReport(serviceRequestId, withHeader, normalizedReportType);
+        if (!withHeader) {
+            return pdf;
+        }
         
         if (report == null) {
             report = new DiagnosticReport();

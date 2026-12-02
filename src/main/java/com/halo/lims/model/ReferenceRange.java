@@ -33,11 +33,23 @@ public class ReferenceRange {
     @Column(name = "max_age_years")
     private Integer maxAgeYears;
 
+    @Column(name = "min_age_days")
+    private Integer minAgeDays;
+
+    @Column(name = "max_age_days")
+    private Integer maxAgeDays;
+
     @Column(name = "low_value", precision = 10, scale = 4) // Example precision/scale
     private BigDecimal lowValue;
 
     @Column(name = "high_value", precision = 10, scale = 4)
     private BigDecimal highValue;
+
+    @Column(name = "critical_low", precision = 10, scale = 4)
+    private BigDecimal criticalLow;
+
+    @Column(name = "critical_high", precision = 10, scale = 4)
+    private BigDecimal criticalHigh;
 
     @Column(name = "text_range", length = 255)
     private String textRange;
@@ -74,6 +86,18 @@ public class ReferenceRange {
 
     public BigDecimal getHighValue() { return highValue; }
     public void setHighValue(BigDecimal highValue) { this.highValue = highValue; }
+
+    public Integer getMinAgeDays() { return minAgeDays; }
+    public void setMinAgeDays(Integer minAgeDays) { this.minAgeDays = minAgeDays; }
+
+    public Integer getMaxAgeDays() { return maxAgeDays; }
+    public void setMaxAgeDays(Integer maxAgeDays) { this.maxAgeDays = maxAgeDays; }
+
+    public BigDecimal getCriticalLow() { return criticalLow; }
+    public void setCriticalLow(BigDecimal criticalLow) { this.criticalLow = criticalLow; }
+
+    public BigDecimal getCriticalHigh() { return criticalHigh; }
+    public void setCriticalHigh(BigDecimal criticalHigh) { this.criticalHigh = criticalHigh; }
 
     public String getTextRange() { return textRange; }
     public void setTextRange(String textRange) { this.textRange = textRange; }

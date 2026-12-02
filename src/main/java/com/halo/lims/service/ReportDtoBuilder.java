@@ -27,6 +27,9 @@ import com.halo.lims.repository.ObservationRepository;
 import com.halo.lims.repository.OrganizationAnalyteInterpretationRuleRepository;
 import com.halo.lims.repository.OrganizationTestInterpretationRuleRepository;
 import com.halo.lims.repository.ServiceRequestRepository;
+import com.halo.lims.repository.ServiceRequestItemRepository;
+import com.halo.lims.model.ServiceRequestItem;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.expression.Expression;
 import org.springframework.expression.ExpressionParser;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
@@ -63,6 +66,8 @@ public class ReportDtoBuilder {
     private final OrganizationAnalyteInterpretationRuleRepository organizationAnalyteInterpretationRuleRepository;
     private final ReportApprovalService reportApprovalService;
     private final ImageService imageService;
+    @Autowired(required = false)
+    private ServiceRequestItemRepository serviceRequestItemRepository;
 
     public ReportDtoBuilder(
             ServiceRequestRepository serviceRequestRepository,
@@ -216,6 +221,18 @@ public class ReportDtoBuilder {
                 .collect(Collectors.groupingBy(obs -> obs.getAnalyte().getParentTest(), LinkedHashMap::new,
                         Collectors.toList()));
 
+        Map<Integer, String> packagePrefixMap = new HashMap<>();
+        if (serviceRequestItemRepository != null && serviceRequest != null) {
+            try {
+                List<ServiceRequestItem> items = serviceRequestItemRepository.findByServiceRequest(serviceRequest);
+                for (ServiceRequestItem item : items) {
+                    if (item.getTest() != null && item.getTestPackage() != null) {
+                        packagePrefixMap.put(item.getTest().getId(), "[" + item.getTestPackage().getPackageName() + "] ");
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
         List<TestGroup> groups = new ArrayList<>();
         for (Map.Entry<Test, List<Observation>> entry : grouped.entrySet()) {
             Test test = entry.getKey();
@@ -229,7 +246,8 @@ public class ReportDtoBuilder {
             boolean hasAbnormal = analytes.stream().anyMatch(AnalyteResult::isAbnormal);
             String interpretation = buildTestInterpretation(serviceRequest, test, obsList, testRulesMap);
 
-            groups.add(new TestGroup(test.getTestName(), analytes.size(), hasAbnormal, interpretation, analytes));
+            String testDisplayName = packagePrefixMap.getOrDefault(test.getId(), "") + test.getTestName();
+            groups.add(new TestGroup(testDisplayName, analytes.size(), hasAbnormal, interpretation, analytes));
         }
         return groups;
     }
@@ -382,13 +400,13 @@ public class ReportDtoBuilder {
         int hH = org != null && org.getReportHeaderHeightMm() != null ? org.getReportHeaderHeightMm() : 34;
         int fH = org != null && org.getReportFooterHeightMm() != null ? org.getReportFooterHeightMm() : 24;
 
-        int pageMarginTop = withHeader ? hH : hMm;
-        int pageMarginBot = withHeader ? fH : fMm;
+        // When printing on a pre-printed pad (withHeader=false), fall back to header/footer height
+        // if explicit pre-printed margins are unset or 0 so content never starts at 0mm.
+        int prePrintedTop = hMm > 0 ? hMm : (hH > 0 ? hH : 34);
+        int prePrintedBot = fMm > 0 ? fMm : (fH > 0 ? fH : 24);
 
-        if (!withHeader) {
-            pageMarginTop = Math.max(0, hMm);
-            pageMarginBot = Math.max(0, fMm);
-        }
+        int pageMarginTop = withHeader ? hH : prePrintedTop;
+        int pageMarginBot = withHeader ? fH : prePrintedBot;
 
         String header = (withHeader && org != null)
                 ? safe(imageService.resolveImageUrl(org.getHeaderImageAssetId(), org.getReportHeaderImage()))

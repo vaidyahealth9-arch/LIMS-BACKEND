@@ -1,19 +1,18 @@
 package com.halo.lims.dto;
 
 public class UpsertOrgAnalyteRequestDto {
-    private Integer analyteId;
-    private Double price;
+    private Integer analyteId;
+    private String name;
     private String code;
     private String bioReference;
 
     public UpsertOrgAnalyteRequestDto() {}
 
     // Getters and Setters
-    public Integer getAnalyteId() { return analyteId; }
+    public Integer getAnalyteId() { return analyteId; }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
     public void setAnalyteId(Integer analyteId) { this.analyteId = analyteId; }
-
-    public Double getPrice() { return price; }
-    public void setPrice(Double price) { this.price = price; }
 
     public String getCode() { return code; }
     public void setCode(String code) { this.code = code; }

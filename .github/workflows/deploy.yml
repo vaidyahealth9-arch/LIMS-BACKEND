@@ -1,57 +1,145 @@
-name: Deploy to Cloud Run
+name: Deploy LIMS Backend to GCP Cloud Run
 
 on:
   workflow_dispatch:
-
-env:
-  PROJECT_ID: vaidya-lims-dev
-  REGION: asia-south1
-  SERVICE: lims-backend
-  REPO: vaidya-apps
+    inputs:
+      environment:
+        description: 'Target Environment'
+        required: true
+        type: choice
+        options:
+          - dev
+          - prod
+        default: 'dev'
+      confirm_prod:
+        description: 'Type DEPLOY-PROD to confirm production release (ignored for dev)'
+        required: false
+        type: string
+        default: ''
 
 jobs:
-  deploy:
+  validate:
+    name: Validate Guardrails & Branch Safety
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Enforce Branch Safety
+        run: |
+          ENV="${{ github.event.inputs.environment }}"
+          REF="${{ github.ref }}"
+          echo "Target Environment: $ENV"
+          echo "Current Branch / Ref: $REF"
+
+          if [ "$ENV" = "prod" ]; then
+            if [ "$REF" != "refs/heads/main" ]; then
+              echo "::error::Production deployments are strictly restricted to the 'main' branch! Current ref is $REF."
+              exit 1
+            fi
+            if [ "${{ github.event.inputs.confirm_prod }}" != "DEPLOY-PROD" ]; then
+              echo "::error::Production deployment confirmation failed. Please type 'DEPLOY-PROD' in confirm_prod."
+              exit 1
+            fi
+            echo "✅ Production guardrails verified."
+          else
+            echo "✅ Development environment approved."
+          fi
+
+  deploy:
+    name: Build & Deploy to Cloud Run
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment }}
+
+    steps:
+      - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Google Auth
-        uses: 'google-github-actions/auth@v2'
+      - name: Configure Target Environment
+        run: |
+          TARGET_ENV="${{ github.event.inputs.environment }}"
+          echo "PROJECT_ID=vaidya-lims" >> $GITHUB_ENV
+          echo "REGION=asia-south1" >> $GITHUB_ENV
+          if [ "$TARGET_ENV" = "prod" ]; then
+            echo "SERVICE_NAME=lims-backend-prod" >> $GITHUB_ENV
+            echo "DB_INSTANCE=vaidya-lims:asia-south1:lims-db-prod" >> $GITHUB_ENV
+            echo "BUCKET_NAME=vaidya-lims-prod-reports" >> $GITHUB_ENV
+            echo "RUNTIME_SA=sa-lims-backend-prod@vaidya-lims.iam.gserviceaccount.com" >> $GITHUB_ENV
+            echo "ENCRYPTION_KEY_NAME=lims-aes-256-key-prod" >> $GITHUB_ENV
+            echo "DB_SECRET=lims-db-password-prod" >> $GITHUB_ENV
+            echo "JWT_SECRET_NAME=lims-jwt-secret-prod" >> $GITHUB_ENV
+            echo "CORS_ORIGINS=https://lims.vaidyahealth.com,https://vaidya-lims-prod.web.app" >> $GITHUB_ENV
+            echo "PHR_URL=https://api.phr.vaidyahealth.com" >> $GITHUB_ENV
+            echo "LIMS_URL=https://api.lims.vaidyahealth.com" >> $GITHUB_ENV
+            echo "ALLOWED_SAS=sa-phr-backend-prod@vaidya-phr.iam.gserviceaccount.com" >> $GITHUB_ENV
+            echo "MIN_INSTANCES=1" >> $GITHUB_ENV
+            echo "MAX_INSTANCES=10" >> $GITHUB_ENV
+            echo "MEMORY=2Gi" >> $GITHUB_ENV
+            echo "CPU=2" >> $GITHUB_ENV
+          else
+            echo "SERVICE_NAME=lims-backend-dev" >> $GITHUB_ENV
+            echo "DB_INSTANCE=vaidya-lims:asia-south1:lims-db-dev" >> $GITHUB_ENV
+            echo "BUCKET_NAME=vaidya-lims-dev-reports" >> $GITHUB_ENV
+            echo "RUNTIME_SA=sa-lims-backend-dev@vaidya-lims.iam.gserviceaccount.com" >> $GITHUB_ENV
+            echo "ENCRYPTION_KEY_NAME=lims-aes-256-key-dev" >> $GITHUB_ENV
+            echo "DB_SECRET=lims-db-password-dev" >> $GITHUB_ENV
+            echo "JWT_SECRET_NAME=lims-jwt-secret-dev" >> $GITHUB_ENV
+            echo "CORS_ORIGINS=https://dev.lims.vaidyahealth.com,https://vaidya-lims-dev.web.app" >> $GITHUB_ENV
+            echo "PHR_URL=https://dev-api.phr.vaidyahealth.com" >> $GITHUB_ENV
+            echo "LIMS_URL=https://dev-api.lims.vaidyahealth.com" >> $GITHUB_ENV
+            echo "ALLOWED_SAS=sa-phr-backend-dev@vaidya-phr.iam.gserviceaccount.com" >> $GITHUB_ENV
+            echo "MIN_INSTANCES=0" >> $GITHUB_ENV
+            echo "MAX_INSTANCES=3" >> $GITHUB_ENV
+            echo "MEMORY=2Gi" >> $GITHUB_ENV
+            echo "CPU=2" >> $GITHUB_ENV
+          fi
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
         with:
-          credentials_json: '${{ secrets.GCP_SA_KEY_B64 }}'
+          credentials_json: '${{ secrets.GCP_CREDENTIALS || secrets.GCP_SA_KEY_B64 }}'
 
       - name: Set up Cloud SDK
-        uses: 'google-github-actions/setup-gcloud@v2'
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.PROJECT_ID }}
 
-      - name: Authorize Docker
-        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev
+      - name: Configure Docker for Artifact Registry
+        run: |
+          gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
-      - name: Build and Push Container
-        run: |-
-          docker build -t "${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPO }}/${{ env.SERVICE }}:${{ github.sha }}" .
-          docker push "${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPO }}/${{ env.SERVICE }}:${{ github.sha }}"
+      - name: Build and Push Docker Image
+        run: |
+          GIT_SHA=$(git rev-parse --short HEAD)
+          IMAGE_BASE="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/vaidya-apps/${{ env.SERVICE_NAME }}"
+          docker build -t ${IMAGE_BASE}:${GIT_SHA} -t ${IMAGE_BASE}:latest .
+          docker push ${IMAGE_BASE}:${GIT_SHA}
+          docker push ${IMAGE_BASE}:latest
+          echo "IMAGE_DEPLOY=${IMAGE_BASE}:${GIT_SHA}" >> $GITHUB_ENV
 
       - name: Deploy to Cloud Run
-        uses: 'google-github-actions/deploy-cloudrun@v2'
+        uses: google-github-actions/deploy-cloudrun@v2
         with:
-          service: ${{ env.SERVICE }}
+          service: ${{ env.SERVICE_NAME }}
           region: ${{ env.REGION }}
-          image: ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPO }}/${{ env.SERVICE }}:${{ github.sha }}
-          flags: '--allow-unauthenticated --memory=4Gi --timeout=600 --add-cloudsql-instances=${{ env.PROJECT_ID }}:${{ env.REGION }}:lims-db-dev'
+          image: ${{ env.IMAGE_DEPLOY }}
+          flags: '--allow-unauthenticated --service-account=${{ env.RUNTIME_SA }} --memory=${{ env.MEMORY }} --cpu=${{ env.CPU }} --min-instances=${{ env.MIN_INSTANCES }} --max-instances=${{ env.MAX_INSTANCES }} --concurrency=40 --timeout=300 --add-cloudsql-instances=${{ env.DB_INSTANCE }}'
           env_vars: |-
-            SPRING_PROFILES_ACTIVE=prod
+            SPRING_PROFILES_ACTIVE=prod,gcp
             SPRING_CLOUD_GCP_PROJECT_ID=${{ env.PROJECT_ID }}
-            SPRING_CLOUD_GCP_SQL_INSTANCE_CONNECTION_NAME=${{ env.PROJECT_ID }}:${{ env.REGION }}:lims-db-dev
-            SPRING_JPA_HIBERNATE_DDL_AUTO=update
-            SPRING_FLYWAY_ENABLED=false
+            SPRING_CLOUD_GCP_SQL_INSTANCE_CONNECTION_NAME=${{ env.DB_INSTANCE }}
+            SPRING_JPA_HIBERNATE_DDL_AUTO=validate
+            SPRING_FLYWAY_ENABLED=true
+            ENCRYPTION_KEY_NAME=${{ env.ENCRYPTION_KEY_NAME }}
             SERVER_ADDRESS=0.0.0.0
             SERVER_PORT=8080
-            LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB=INFO
-            GCS_BUCKET_NAME=vaidya-lims-reports-dev
+            GCS_BUCKET_NAME=${{ env.BUCKET_NAME }}
             REPORT_STORAGE_PROVIDER=gcs
             DB_USERNAME=postgres
             DB_NAME=lims
+            INTERNAL_AUTH_MODE=oidc
+            INTERNAL_ALLOWED_SERVICE_ACCOUNTS=${{ env.ALLOWED_SAS }}
+            CORS_ALLOWED_ORIGIN_PATTERNS=${{ env.CORS_ORIGINS }}
+            PHR_SERVICE_URL_CLOUD=${{ env.PHR_URL }}
+            LIMS_SERVICE_URL_CLOUD=${{ env.LIMS_URL }}
           secrets: |-
-            DB_PASSWORD=lims-db-password:latest
-            JWT_SECRET=lims-jwt-secret:latest
+            DB_PASSWORD=${{ env.DB_SECRET }}:latest
+            JWT_SECRET=${{ env.JWT_SECRET_NAME }}:latest

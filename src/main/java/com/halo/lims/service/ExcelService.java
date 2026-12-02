@@ -1,6 +1,7 @@
 package com.halo.lims.service;
 
 import com.halo.lims.dto.billing.BillResponse;
+import com.halo.lims.dto.patient.PatientExportRowDto;
 import com.halo.lims.model.Patient;
 import com.halo.lims.model.Bill;
 import com.halo.lims.repository.PatientRepository;
@@ -121,68 +122,28 @@ public class ExcelService {
                 cell.setCellValue(columns[col]);
             }
 
+            List<PatientExportRowDto> exportRows = buildPatientExportRows(patients);
             int rowIdx = 1;
-            for (Patient patient : patients) {
+            for (PatientExportRowDto dto : exportRows) {
                 Row row = sheet.createRow(rowIdx++);
-                List<BillResponse> billResponses = getBillResponsesForPatient(patient.getId());
-                Set<String> testNames = new LinkedHashSet<>();
-                Set<String> invoiceNumbers = new LinkedHashSet<>();
-                Set<String> billStatuses = new LinkedHashSet<>();
-
-                java.math.BigDecimal totalBilled = java.math.BigDecimal.ZERO;
-                java.math.BigDecimal totalPaid = java.math.BigDecimal.ZERO;
-                java.math.BigDecimal totalDue = java.math.BigDecimal.ZERO;
-                String lastPaymentMethod = "";
-                String lastPaymentDate = "";
-
-                for (BillResponse billResponse : billResponses) {
-                    if (billResponse.getInvoiceNumber() != null) {
-                        invoiceNumbers.add(billResponse.getInvoiceNumber());
-                    }
-                    if (billResponse.getStatus() != null) {
-                        billStatuses.add(billResponse.getStatus());
-                    }
-                    totalBilled = totalBilled.add(safeBigDecimal(billResponse.getNetAmount()));
-                    totalPaid = totalPaid.add(safeBigDecimal(billResponse.getPaidAmount()));
-                    totalDue = totalDue.add(safeBigDecimal(billResponse.getDueAmount()));
-                    if (billResponse.getPaymentMethod() != null && !billResponse.getPaymentMethod().isBlank()) {
-                        lastPaymentMethod = billResponse.getPaymentMethod();
-                    }
-                    if (billResponse.getPaymentDate() != null) {
-                        lastPaymentDate = billResponse.getPaymentDate().toString();
-                    }
-
-                    if (billResponse.getServiceRequests() != null) {
-                        billResponse.getServiceRequests().forEach(serviceRequest -> {
-                            if (serviceRequest.getRequestedTests() != null) {
-                                serviceRequest.getRequestedTests().forEach(test -> {
-                                    if (test.getTestName() != null && !test.getTestName().isBlank()) {
-                                        testNames.add(test.getTestName());
-                                    }
-                                });
-                            }
-                        });
-                    }
+                row.createCell(0).setCellValue(dto.getId() != null ? dto.getId() : 0);
+                row.createCell(1).setCellValue(dto.getMrn());
+                row.createCell(2).setCellValue(dto.getFirstName());
+                row.createCell(3).setCellValue(dto.getLastName());
+                row.createCell(4).setCellValue(dto.getGender());
+                if (dto.getDateOfBirth() != null) {
+                    row.createCell(5).setCellValue(dto.getDateOfBirth());
                 }
-
-                row.createCell(0).setCellValue(patient.getId());
-                row.createCell(1).setCellValue(patient.getLocalMrnValue());
-                row.createCell(2).setCellValue(patient.getFirstName());
-                row.createCell(3).setCellValue(patient.getLastName());
-                row.createCell(4).setCellValue(patient.getGender());
-                if (patient.getDateOfBirth() != null) {
-                    row.createCell(5).setCellValue(patient.getDateOfBirth().toString());
-                }
-                row.createCell(6).setCellValue(patient.getContactPhone());
-                row.createCell(7).setCellValue(patient.getContactEmail());
-                row.createCell(8).setCellValue(String.join(", ", testNames));
-                row.createCell(9).setCellValue(String.join(", ", invoiceNumbers));
-                row.createCell(10).setCellValue(String.join(", ", billStatuses));
-                row.createCell(11).setCellValue(totalBilled.doubleValue());
-                row.createCell(12).setCellValue(totalPaid.doubleValue());
-                row.createCell(13).setCellValue(totalDue.doubleValue());
-                row.createCell(14).setCellValue(lastPaymentMethod);
-                row.createCell(15).setCellValue(lastPaymentDate);
+                row.createCell(6).setCellValue(dto.getContactPhone());
+                row.createCell(7).setCellValue(dto.getContactEmail());
+                row.createCell(8).setCellValue(dto.getTestsDone());
+                row.createCell(9).setCellValue(dto.getInvoiceNumbers());
+                row.createCell(10).setCellValue(dto.getBillStatuses());
+                row.createCell(11).setCellValue(safeBigDecimal(dto.getTotalBilled()).doubleValue());
+                row.createCell(12).setCellValue(safeBigDecimal(dto.getTotalPaid()).doubleValue());
+                row.createCell(13).setCellValue(safeBigDecimal(dto.getTotalDue()).doubleValue());
+                row.createCell(14).setCellValue(dto.getLastPaymentMethod());
+                row.createCell(15).setCellValue(dto.getLastPaymentDate());
             }
 
             workbook.write(out);
@@ -190,15 +151,94 @@ public class ExcelService {
         }
     }
 
-    private List<BillResponse> getBillResponsesForPatient(Integer patientId) {
-        if (patientId == null) {
+    public List<PatientExportRowDto> buildPatientExportRows(List<Patient> patients) {
+        if (patients == null || patients.isEmpty()) {
             return List.of();
         }
 
-        List<Bill> bills = billRepository.findByPatient_Id(patientId);
-        return bills.stream()
-                .map(bill -> billingService.getBillById(bill.getId()))
+        List<Integer> patientIds = patients.stream()
+                .map(Patient::getId)
+                .filter(id -> id != null)
                 .collect(Collectors.toList());
+
+        Map<Integer, List<BillResponse>> billsByPatientId = new HashMap<>();
+        if (!patientIds.isEmpty()) {
+            List<Bill> allBills = billRepository.findByPatient_IdIn(patientIds);
+            for (Bill bill : allBills) {
+                if (bill.getPatient() == null || bill.getPatient().getId() == null) {
+                    continue;
+                }
+                Integer pid = bill.getPatient().getId();
+                billsByPatientId
+                        .computeIfAbsent(pid, k -> new ArrayList<>())
+                        .add(billingService.getBillById(bill.getId()));
+            }
+        }
+
+        List<PatientExportRowDto> rows = new ArrayList<>(patients.size());
+        for (Patient patient : patients) {
+            List<BillResponse> billResponses = billsByPatientId.getOrDefault(patient.getId(), List.of());
+            Set<String> testNames = new LinkedHashSet<>();
+            Set<String> invoiceNumbers = new LinkedHashSet<>();
+            Set<String> billStatuses = new LinkedHashSet<>();
+
+            java.math.BigDecimal totalBilled = java.math.BigDecimal.ZERO;
+            java.math.BigDecimal totalPaid = java.math.BigDecimal.ZERO;
+            java.math.BigDecimal totalDue = java.math.BigDecimal.ZERO;
+            String lastPaymentMethod = "";
+            String lastPaymentDate = "";
+
+            for (BillResponse billResponse : billResponses) {
+                if (billResponse.getInvoiceNumber() != null) {
+                    invoiceNumbers.add(billResponse.getInvoiceNumber());
+                }
+                if (billResponse.getStatus() != null) {
+                    billStatuses.add(billResponse.getStatus());
+                }
+                totalBilled = totalBilled.add(safeBigDecimal(billResponse.getNetAmount()));
+                totalPaid = totalPaid.add(safeBigDecimal(billResponse.getPaidAmount()));
+                totalDue = totalDue.add(safeBigDecimal(billResponse.getDueAmount()));
+                if (billResponse.getPaymentMethod() != null && !billResponse.getPaymentMethod().isBlank()) {
+                    lastPaymentMethod = billResponse.getPaymentMethod();
+                }
+                if (billResponse.getPaymentDate() != null) {
+                    lastPaymentDate = billResponse.getPaymentDate().toString();
+                }
+
+                if (billResponse.getServiceRequests() != null) {
+                    billResponse.getServiceRequests().forEach(serviceRequest -> {
+                        if (serviceRequest.getRequestedTests() != null) {
+                            serviceRequest.getRequestedTests().forEach(test -> {
+                                if (test.getTestName() != null && !test.getTestName().isBlank()) {
+                                    testNames.add(test.getTestName());
+                                }
+                            });
+                        }
+                    });
+                }
+            }
+
+            PatientExportRowDto dto = new PatientExportRowDto();
+            dto.setId(patient.getId());
+            dto.setMrn(patient.getLocalMrnValue());
+            dto.setFirstName(patient.getFirstName());
+            dto.setLastName(patient.getLastName());
+            dto.setGender(patient.getGender());
+            dto.setDateOfBirth(patient.getDateOfBirth() != null ? patient.getDateOfBirth().toString() : null);
+            dto.setContactPhone(patient.getContactPhone());
+            dto.setContactEmail(patient.getContactEmail());
+            dto.setTestsDone(String.join(", ", testNames));
+            dto.setInvoiceNumbers(String.join(", ", invoiceNumbers));
+            dto.setBillStatuses(String.join(", ", billStatuses));
+            dto.setTotalBilled(totalBilled);
+            dto.setTotalPaid(totalPaid);
+            dto.setTotalDue(totalDue);
+            dto.setLastPaymentMethod(lastPaymentMethod);
+            dto.setLastPaymentDate(lastPaymentDate);
+            rows.add(dto);
+        }
+
+        return rows;
     }
 
     private java.math.BigDecimal safeBigDecimal(java.math.BigDecimal value) {

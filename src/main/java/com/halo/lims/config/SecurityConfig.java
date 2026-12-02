@@ -95,7 +95,6 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/subscriptions/plans", "/api/subscriptions/plans/**").permitAll()
                         .requestMatchers("/api/health").permitAll()
-                        .requestMatchers("/api/patients/test-phr").permitAll()
                         .requestMatchers("/api/integration/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         // Swagger UI: permit only when explicitly enabled (disabled in prod via properties)

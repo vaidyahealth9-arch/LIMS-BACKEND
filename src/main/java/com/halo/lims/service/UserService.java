@@ -59,7 +59,7 @@ public class UserService {
     }
 
     private void assertAccessToOrganization(Integer organizationId) {
-        if (!securityService.isCurrentUserInOrganizationStrict(organizationId)) {
+        if (!securityService.isSuperAdmin() && !securityService.isCurrentUserInOrganizationStrict(organizationId)) {
             throw new AccessDeniedException("Access denied: user does not belong to the requested organization");
         }
     }

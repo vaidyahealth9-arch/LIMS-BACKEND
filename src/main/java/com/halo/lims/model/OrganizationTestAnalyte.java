@@ -36,9 +36,6 @@ public class OrganizationTestAnalyte {
     @Column(name = "biological_ref_interval", columnDefinition = "TEXT")
     private String biologicalRefInterval;
 
-    @Column(name = "price")
-    private Double price;
-
     @Column(name = "code", length = 100)
     private String code;
 
@@ -65,9 +62,6 @@ public class OrganizationTestAnalyte {
 
     public String getBiologicalRefInterval() { return biologicalRefInterval; }
     public void setBiologicalRefInterval(String biologicalRefInterval) { this.biologicalRefInterval = biologicalRefInterval; }
-
-    public Double getPrice() { return price; }
-    public void setPrice(Double price) { this.price = price; }
 
     public String getCode() { return code; }
     public void setCode(String code) { this.code = code; }

@@ -9,6 +9,9 @@ public class OrganizationTestResponse {
     private Integer testId;
     private String testLocalCode;
     private String testName;
+    private String department;
+    private Boolean isGlobalMaster;
+    private BigDecimal defaultPrice;
     private Boolean isEnabled;
     private BigDecimal price;
     private Integer specimenTypeId;
@@ -34,6 +37,15 @@ public class OrganizationTestResponse {
 
     public String getTestName() { return testName; }
     public void setTestName(String testName) { this.testName = testName; }
+
+    public String getDepartment() { return department; }
+    public void setDepartment(String department) { this.department = department; }
+
+    public Boolean getIsGlobalMaster() { return isGlobalMaster; }
+    public void setIsGlobalMaster(Boolean isGlobalMaster) { this.isGlobalMaster = isGlobalMaster; }
+
+    public BigDecimal getDefaultPrice() { return defaultPrice; }
+    public void setDefaultPrice(BigDecimal defaultPrice) { this.defaultPrice = defaultPrice; }
 
     public Boolean getIsEnabled() { return isEnabled; }
     public void setIsEnabled(Boolean isEnabled) { this.isEnabled = isEnabled; }

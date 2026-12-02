@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import com.halo.lims.model.Organization;
+import com.halo.lims.model.Organization;
+import com.halo.lims.util.CodeGenerator;
 import com.halo.lims.repository.OrganizationRepository;
 
 @Service
@@ -35,12 +36,17 @@ public class TestAnalyteService {
 
     @Transactional
     public TestAnalyteResponse createTestAnalyte(TestAnalyteCreateRequest request) {
-        if (testAnalyteRepository.existsByAnalyteCode(request.getAnalyteCode())) {
-            throw new IllegalArgumentException("Test Analyte with code " + request.getAnalyteCode() + " already exists.");
-        }
+        String generatedCode = CodeGenerator.generateUniqueCode(
+                "ANL",
+                request.getAnalyteName(),
+                testAnalyteRepository::existsByAnalyteCode
+        );
 
-        Test parentTest = testRepository.findById(request.getParentTestId())
-                .orElseThrow(() -> new RuntimeException("Parent Test not found with ID: " + request.getParentTestId()));
+        Test parentTest = null;
+        if (request.getParentTestId() != null) {
+            parentTest = testRepository.findById(request.getParentTestId())
+                    .orElseThrow(() -> new RuntimeException("Parent Test not found with ID: " + request.getParentTestId()));
+        }
 
         Unit unit = null;
         if (request.getUnitId() != null) {
@@ -56,7 +62,7 @@ public class TestAnalyteService {
 
         TestAnalyte testAnalyte = TestAnalyte.builder()
                 .organization(org)
-                .analyteCode(request.getAnalyteCode())
+                .analyteCode(generatedCode)
                 .analyteName(request.getAnalyteName())
                 .parentTest(parentTest)
                 .loincCode(request.getLoincCode())

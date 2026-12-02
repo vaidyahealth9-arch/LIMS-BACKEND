@@ -8,10 +8,12 @@ import com.halo.lims.repository.OrganizationTestRepository;
 import com.halo.lims.repository.TestAnalyteRepository;
 import com.halo.lims.repository.TestRepository;
 import com.halo.lims.repository.OrganizationRepository;
-import com.halo.lims.model.Organization;
+import com.halo.lims.model.Organization;
+import com.halo.lims.util.CodeGenerator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -40,9 +42,11 @@ public class TestService {
      */
     @Transactional
     public TestResponse createTest(TestCreateRequest request) {
-        if (testRepository.existsByLocalCode(request.getLocalCode())) {
-            throw new IllegalArgumentException("Test with local code " + request.getLocalCode() + " already exists.");
-        }
+        String generatedCode = CodeGenerator.generateUniqueCode(
+                "TST",
+                request.getTestName(),
+                testRepository::existsByLocalCode
+        );
 
         Organization org = null;
         if (request.getOrganizationId() != null) {
@@ -53,7 +57,7 @@ public class TestService {
         Test test = Test.builder()
                 .organization(org)
                 .testName(request.getTestName())
-                .localCode(request.getLocalCode())
+                .localCode(generatedCode)
                 .loincCode(request.getLoincCode())
                 .loincSystem(request.getLoincSystem() != null ? request.getLoincSystem() : "http://loinc.org")
                 .department(request.getDepartment())
@@ -114,6 +118,7 @@ public class TestService {
     @Transactional(readOnly = true)
     public List<TestResponse> getAllTests() {
         return testRepository.findAll().stream()
+                .sorted(Comparator.comparing(t -> t.getTestName() != null ? t.getTestName() : "", String.CASE_INSENSITIVE_ORDER))
                 .map(this::mapToTestResponse)
                 .collect(Collectors.toList());
     }
@@ -170,6 +175,7 @@ public class TestService {
         response.setTurnAroundTimeText(test.getTurnAroundTimeText());
         response.setReflexProfileText(test.getReflexProfileText());
         response.setReportNotes(test.getReportNotes());
+        response.setDefaultPrice(test.getDefaultPrice());
         if (test.getOrganization() != null) {
             response.setOrganizationId(test.getOrganization().getId());
         }

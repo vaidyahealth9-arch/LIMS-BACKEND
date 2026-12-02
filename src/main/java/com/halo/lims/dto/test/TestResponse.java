@@ -1,5 +1,6 @@
 package com.halo.lims.dto.test;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 public class TestResponse {
@@ -16,6 +17,7 @@ public class TestResponse {
     private String reflexProfileText;
     private String reportNotes;
     private Integer organizationId;
+    private BigDecimal defaultPrice;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 
@@ -60,6 +62,9 @@ public class TestResponse {
 
     public Integer getOrganizationId() { return organizationId; }
     public void setOrganizationId(Integer organizationId) { this.organizationId = organizationId; }
+
+    public BigDecimal getDefaultPrice() { return defaultPrice; }
+    public void setDefaultPrice(BigDecimal defaultPrice) { this.defaultPrice = defaultPrice; }
 
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }

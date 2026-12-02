@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -101,6 +102,7 @@ public class OrganizationTestService {
         }
 
         return organizationTestRepository.findByOrganization_Id(organizationId).stream()
+                .sorted(Comparator.comparing(ot -> ot.getTest() != null && ot.getTest().getTestName() != null ? ot.getTest().getTestName() : "", String.CASE_INSENSITIVE_ORDER))
                 .map(this::mapToOrganizationTestResponse)
                 .collect(Collectors.toList());
     }
@@ -144,6 +146,7 @@ public class OrganizationTestService {
         }
 
         return organizationTestRepository.findByOrganization_IdAndIsEnabled(organizationId, true).stream()
+                .sorted(Comparator.comparing(ot -> ot.getTest() != null && ot.getTest().getTestName() != null ? ot.getTest().getTestName() : "", String.CASE_INSENSITIVE_ORDER))
                 .map(this::mapToOrganizationTestResponse)
                 .collect(Collectors.toList());
     }
@@ -160,7 +163,7 @@ public class OrganizationTestService {
                             .organization(organization)
                             .test(test)
                             .isEnabled(true)
-                            .price(null) // or a default price
+                            .price(test.getDefaultPrice() != null ? test.getDefaultPrice() : BigDecimal.ZERO)
                             .build();
                     return organizationTestRepository.save(newOrgTest);
                 });
@@ -173,6 +176,9 @@ public class OrganizationTestService {
         response.setTestId(organizationTest.getTest().getId());
         response.setTestLocalCode(organizationTest.getTest().getLocalCode());
         response.setTestName(organizationTest.getTest().getTestName());
+        response.setDepartment(organizationTest.getTest().getDepartment());
+        response.setIsGlobalMaster(organizationTest.getTest().getOrganization() == null);
+        response.setDefaultPrice(organizationTest.getTest().getDefaultPrice());
         response.setIsEnabled(organizationTest.getIsEnabled());
         response.setPrice(organizationTest.getPrice());
         response.setDefaultNumberOfSpecimens(organizationTest.getDefaultNumberOfSpecimens());

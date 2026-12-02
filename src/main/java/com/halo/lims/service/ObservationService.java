@@ -30,6 +30,8 @@ public class ObservationService {
     private final EncounterRepository encounterRepository;
     private final ReferenceRangeRepository referenceRangeRepository;
     private final ReportApprovalService reportApprovalService;
+    private final ReferenceRangeMatcher referenceRangeMatcher;
+    private final ClinicalInterpretationEvaluator clinicalInterpretationEvaluator;
 
     @Transactional
     public ObservationResponse createObservation(ObservationCreateRequest request, Integer performerId) {
@@ -69,6 +71,8 @@ public class ObservationService {
                 .build();
 
         applyReferenceRangeInterpretation(obs);
+        applyCriticalThresholds(obs);
+        applyClinicalInterpretationComment(obs);
 
         Observation saved = observationRepository.save(obs);
         return mapToResponse(saved);
@@ -96,6 +100,8 @@ public class ObservationService {
         }
 
         applyReferenceRangeInterpretation(obs);
+        applyCriticalThresholds(obs);
+        applyClinicalInterpretationComment(obs);
 
         Observation saved = observationRepository.save(obs);
         return mapToResponse(saved);
@@ -246,8 +252,7 @@ public class ObservationService {
                     if (obs.getReferenceRange() == null && obs.getAnalyte() != null) {
                         List<ReferenceRange> ranges = referenceRangeRepository.findByAnalyteId(obs.getAnalyte().getId());
                         if (!ranges.isEmpty()) {
-                            // Use the first available reference range for display
-                            obs.setReferenceRange(ranges.get(0));
+                            obs.setReferenceRange(referenceRangeMatcher != null ? referenceRangeMatcher.resolveBestMatch(ranges, obs.getPatient()) : ranges.get(0));
                         }
                     }
                     return mapToResponse(obs);
@@ -263,11 +268,54 @@ public class ObservationService {
         if (obs.getReferenceRange() == null && obs.getAnalyte() != null) {
             List<ReferenceRange> ranges = referenceRangeRepository.findByAnalyteId(obs.getAnalyte().getId());
             if (!ranges.isEmpty()) {
-                obs.setReferenceRange(ranges.get(0));
+                obs.setReferenceRange(referenceRangeMatcher != null ? referenceRangeMatcher.resolveBestMatch(ranges, obs.getPatient()) : ranges.get(0));
             }
         }
         
         return mapToResponse(obs);
+    }
+
+    private void applyCriticalThresholds(Observation obs) {
+        if (obs == null || obs.getReferenceRange() == null) {
+            return;
+        }
+        Double numVal = obs.getValueNumeric() != null ? obs.getValueNumeric().doubleValue() : null;
+        if (numVal == null && obs.getValueString() != null && !obs.getValueString().isBlank()) {
+            try {
+                numVal = Double.parseDouble(obs.getValueString().trim());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (numVal == null) {
+            return;
+        }
+        ReferenceRange range = obs.getReferenceRange();
+        if (range.getCriticalLow() != null && numVal <= range.getCriticalLow().doubleValue()) {
+            obs.setInterpretationCode("LL");
+        } else if (range.getCriticalHigh() != null && numVal >= range.getCriticalHigh().doubleValue()) {
+            obs.setInterpretationCode("HH");
+        }
+    }
+
+    private void applyClinicalInterpretationComment(Observation obs) {
+        if (clinicalInterpretationEvaluator == null || obs == null) {
+            return;
+        }
+        if (obs.getComments() != null && !obs.getComments().isBlank()) {
+            return;
+        }
+        Double numVal = obs.getValueNumeric() != null ? obs.getValueNumeric().doubleValue() : null;
+        String textVal = (obs.getValueString() != null && !obs.getValueString().isBlank())
+                ? obs.getValueString()
+                : obs.getValueCode();
+        if (numVal == null && textVal != null && !textVal.isBlank()) {
+            try {
+                numVal = Double.parseDouble(textVal.trim());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        clinicalInterpretationEvaluator.evaluateAutoComment(obs, numVal, textVal)
+                .ifPresent(obs::setComments);
     }
 
     private void applyReferenceRangeInterpretation(Observation obs) {
@@ -276,7 +324,7 @@ public class ObservationService {
             return;
         }
         
-        ReferenceRange primaryRange = ranges.get(0);
+        ReferenceRange primaryRange = referenceRangeMatcher != null ? referenceRangeMatcher.resolveBestMatch(ranges, obs.getPatient()) : ranges.get(0);
         obs.setReferenceRange(primaryRange);
         
         // Try to obtain a numeric value

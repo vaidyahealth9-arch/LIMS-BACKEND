@@ -43,18 +43,6 @@ public class PatientController {
         return new ResponseEntity<>(response, HttpStatus.OK);
     }
 
-    @GetMapping("/test-phr")
-    public String testPhr(@RequestParam String mobile) {
-        try {
-            patientService.findPatientByMobile(mobile, "self");
-            return "SUCCESS";
-        } catch (Exception e) {
-            java.io.StringWriter sw = new java.io.StringWriter();
-            e.printStackTrace(new java.io.PrintWriter(sw));
-            return sw.toString();
-        }
-    }
-
     @GetMapping("/by-organization/{organizationId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'DOCTOR', 'TECHNICIAN') and @securityService.isUserInOrganization(#organizationId)")
     public ResponseEntity<List<PatientRegistrationResponse>> getPatientsByOrganization(@PathVariable Integer organizationId) {
