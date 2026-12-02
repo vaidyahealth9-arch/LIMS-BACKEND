@@ -65,7 +65,8 @@ public class AuthController {
                     user.getUsername(),
                     user.getRoles(),
                     user.getOrganization().getId(),
-                    user.getOrganization().getOrganizationName()
+                    user.getOrganization().getOrganizationName(),
+                    user.getPractitioner() != null ? user.getPractitioner().getId() : null
             ));
         } catch (Exception e) {
             logger.error("Authentication failed for user {}: {}", authenticationRequest.getUsername(), e.toString());
@@ -112,7 +113,8 @@ public class AuthController {
                 user.getUsername(),
             user.getRoles(),
                 user.getOrganization().getId(),
-                user.getOrganization().getOrganizationName()
+                user.getOrganization().getOrganizationName(),
+                user.getPractitioner() != null ? user.getPractitioner().getId() : null
         ));
     }
 

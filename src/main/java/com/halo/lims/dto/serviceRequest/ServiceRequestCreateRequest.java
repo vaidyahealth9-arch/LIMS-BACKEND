@@ -10,7 +10,6 @@ public class ServiceRequestCreateRequest {
 
     private Integer patientId;
 
-    @NotNull(message = "Requester ID is required")
     @Min(value = 1, message = "Requester ID must be positive")
     private Integer requesterId;
 

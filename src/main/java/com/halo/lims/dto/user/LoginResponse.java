@@ -14,4 +14,9 @@ public class LoginResponse {
     private Set<String> roles;
     private Integer organizationId;
     private String organizationName;
+    private Integer practitionerId;
+
+    public LoginResponse(String token, Integer userId, String username, Set<String> roles, Integer organizationId, String organizationName) {
+        this(token, userId, username, roles, organizationId, organizationName, null);
+    }
 }

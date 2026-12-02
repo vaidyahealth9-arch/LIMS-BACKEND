@@ -41,7 +41,12 @@ public class ServiceRequestController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'TECHNICIAN', 'RECEPTIONIST') and (@securityService.canAccessEncounter(#request.encounterId) or @securityService.canAccessPatient(#request.patientId))")
-    public ResponseEntity<ServiceRequestResponse> createServiceRequest(@Valid @RequestBody ServiceRequestCreateRequest request) {
+    public ResponseEntity<ServiceRequestResponse> createServiceRequest(
+            @Valid @RequestBody ServiceRequestCreateRequest request,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        if (request.getRequesterId() == null) {
+            request.setRequesterId(customUserDetailsService.getPractitionerIdFromUserDetails(userDetails));
+        }
         ServiceRequestResponse response = serviceRequestService.createServiceRequest(request);
         return new ResponseEntity<>(response, HttpStatus.CREATED);
     }
