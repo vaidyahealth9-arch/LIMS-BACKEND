@@ -4,8 +4,10 @@ import com.halo.lims.dto.organization.test.OrganizationTestRequest;
 import com.halo.lims.dto.organization.test.OrganizationTestResponse;
 import com.halo.lims.model.Organization;
 import com.halo.lims.model.OrganizationTest;
+import com.halo.lims.model.OrganizationTestAnalyteMapping;
 import com.halo.lims.model.TestAnalyte;
 import com.halo.lims.repository.OrganizationRepository;
+import com.halo.lims.repository.OrganizationTestAnalyteMappingRepository;
 import com.halo.lims.repository.OrganizationTestAnalyteRepository;
 import com.halo.lims.repository.OrganizationTestRepository;
 import com.halo.lims.repository.TestAnalyteRepository;
@@ -45,6 +47,9 @@ public class OrganizationTestServiceTest {
 
     @Mock
     private OrganizationTestAnalyteRepository organizationTestAnalyteRepository;
+
+    @Mock
+    private OrganizationTestAnalyteMappingRepository organizationTestAnalyteMappingRepository;
 
     @Mock
     private TestAnalyteRepository testAnalyteRepository;
@@ -118,5 +123,36 @@ public class OrganizationTestServiceTest {
         assertNotNull(response);
         assertEquals(1, response.getTestId());
         assertEquals(new BigDecimal("150.00"), response.getPrice());
+    }
+
+    @Test
+    void whenGetAllOrganizationTests_withCustomAnalyteMappings_thenReturnMappedAnalyteIds() {
+        TestAnalyte a1 = new TestAnalyte();
+        a1.setId(101);
+        TestAnalyte a2 = new TestAnalyte();
+        a2.setId(102);
+
+        OrganizationTestAnalyteMapping m1 = OrganizationTestAnalyteMapping.builder()
+                .organization(organization)
+                .test(test)
+                .testAnalyte(a1)
+                .displayOrder(0)
+                .build();
+        OrganizationTestAnalyteMapping m2 = OrganizationTestAnalyteMapping.builder()
+                .organization(organization)
+                .test(test)
+                .testAnalyte(a2)
+                .displayOrder(1)
+                .build();
+
+        when(securityService.isUserInOrganization(1)).thenReturn(true);
+        when(organizationTestRepository.findByOrganization_Id(1)).thenReturn(Collections.singletonList(organizationTest));
+        when(organizationTestAnalyteMappingRepository.findByOrganizationIdOrderByDisplayOrderAsc(1))
+                .thenReturn(java.util.Arrays.asList(m1, m2));
+
+        java.util.List<OrganizationTestResponse> responses = organizationTestService.getAllOrganizationTests(1);
+
+        assertEquals(1, responses.size());
+        assertEquals(java.util.Arrays.asList(101, 102), responses.get(0).getAnalyteIds());
     }
 }

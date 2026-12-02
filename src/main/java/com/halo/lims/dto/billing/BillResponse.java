@@ -13,6 +13,7 @@ public class BillResponse {
 
     private Integer encounterId;
     private String encounterLocalValue;
+    private String referenceDoctor;
 
     private Integer patientId;
     private String patientMrn;
@@ -91,6 +92,9 @@ public class BillResponse {
 
     public String getEncounterLocalValue() { return encounterLocalValue; }
     public void setEncounterLocalValue(String encounterLocalValue) { this.encounterLocalValue = encounterLocalValue; }
+
+    public String getReferenceDoctor() { return referenceDoctor; }
+    public void setReferenceDoctor(String referenceDoctor) { this.referenceDoctor = referenceDoctor; }
 
     public Integer getPatientId() { return patientId; }
     public void setPatientId(Integer patientId) { this.patientId = patientId; }

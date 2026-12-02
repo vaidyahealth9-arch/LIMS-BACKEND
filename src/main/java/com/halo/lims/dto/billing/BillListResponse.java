@@ -22,6 +22,7 @@ public class BillListResponse {
     private List<String> tests;
     private List<TestItem> testItems;
     private String encounterStatus;
+    private String referenceDoctor;
 
     public static class TestItem {
         private String testName;
@@ -37,6 +38,10 @@ public class BillListResponse {
     }
 
     public BillListResponse(Integer billId, String invoiceNumber, OffsetDateTime invoiceDate, String patientName, String patientMrn, Integer encounterId, String localEncounterId, java.math.BigDecimal totalAmount, java.math.BigDecimal discountAmount, java.math.BigDecimal netAmount, java.math.BigDecimal paidAmount, java.math.BigDecimal discountPercentage, String status, List<Integer> serviceRequestIds, List<String> tests, List<TestItem> testItems, String encounterStatus) {
+        this(billId, invoiceNumber, invoiceDate, patientName, patientMrn, encounterId, localEncounterId, totalAmount, discountAmount, netAmount, paidAmount, discountPercentage, status, serviceRequestIds, tests, testItems, encounterStatus, null);
+    }
+
+    public BillListResponse(Integer billId, String invoiceNumber, OffsetDateTime invoiceDate, String patientName, String patientMrn, Integer encounterId, String localEncounterId, java.math.BigDecimal totalAmount, java.math.BigDecimal discountAmount, java.math.BigDecimal netAmount, java.math.BigDecimal paidAmount, java.math.BigDecimal discountPercentage, String status, List<Integer> serviceRequestIds, List<String> tests, List<TestItem> testItems, String encounterStatus, String referenceDoctor) {
         this.billId = billId;
         this.invoiceNumber = invoiceNumber;
         this.invoiceDate = invoiceDate;
@@ -54,6 +59,7 @@ public class BillListResponse {
         this.tests = tests;
         this.testItems = testItems;
         this.encounterStatus = encounterStatus;
+        this.referenceDoctor = referenceDoctor;
     }
 
     public Integer getBillId() {
@@ -190,5 +196,13 @@ public class BillListResponse {
 
     public void setEncounterStatus(String encounterStatus) {
         this.encounterStatus = encounterStatus;
+    }
+
+    public String getReferenceDoctor() {
+        return referenceDoctor;
+    }
+
+    public void setReferenceDoctor(String referenceDoctor) {
+        this.referenceDoctor = referenceDoctor;
     }
 }

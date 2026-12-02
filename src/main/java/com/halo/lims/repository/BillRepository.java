@@ -37,5 +37,47 @@ public interface BillRepository extends JpaRepository<Bill, Integer> {
     @Query("SELECT FUNCTION('DATE', b.invoiceDate), SUM(b.netAmount) FROM Bill b WHERE b.organization.id = :organizationId AND b.invoiceDate >= :startDate GROUP BY FUNCTION('DATE', b.invoiceDate)")
     List<Object[]> findWeeklyRevenueByOrganization(@Param("organizationId") Integer organizationId, @Param("startDate") OffsetDateTime startDate);
 
+    @Query("SELECT b.encounter.referringDoctor.id, COUNT(b.id), COALESCE(SUM(b.netAmount), 0) " +
+           "FROM Bill b " +
+           "WHERE b.organization.id = :organizationId " +
+           "AND b.encounter.referringDoctor IS NOT NULL " +
+           "AND b.status <> 'CANCELLED' " +
+           "GROUP BY b.encounter.referringDoctor.id")
+    List<Object[]> sumReferralBillingByOrganization(@Param("organizationId") Integer organizationId);
+
+    @Query("SELECT b.encounter.referringDoctor.id, COUNT(b.id), COALESCE(SUM(b.netAmount), 0) " +
+           "FROM Bill b " +
+           "WHERE b.organization.id = :organizationId " +
+           "AND b.encounter.referringDoctor IS NOT NULL " +
+           "AND b.status <> 'CANCELLED' " +
+           "AND b.invoiceDate BETWEEN :start AND :end " +
+           "GROUP BY b.encounter.referringDoctor.id")
+    List<Object[]> sumReferralBillingByOrganizationBetween(@Param("organizationId") Integer organizationId,
+                                                         @Param("start") OffsetDateTime start,
+                                                         @Param("end") OffsetDateTime end);
+
+    @Query("SELECT b FROM Bill b " +
+           "JOIN FETCH b.patient p " +
+           "JOIN FETCH b.encounter e " +
+           "WHERE b.organization.id = :organizationId " +
+           "AND e.referringDoctor.id = :doctorId " +
+           "AND b.status <> 'CANCELLED' " +
+           "ORDER BY b.invoiceDate DESC")
+    List<Bill> findReferralBillsByDoctor(@Param("organizationId") Integer organizationId,
+                                         @Param("doctorId") Long doctorId);
+
+    @Query("SELECT b FROM Bill b " +
+           "JOIN FETCH b.patient p " +
+           "JOIN FETCH b.encounter e " +
+           "WHERE b.organization.id = :organizationId " +
+           "AND e.referringDoctor.id = :doctorId " +
+           "AND b.status <> 'CANCELLED' " +
+           "AND b.invoiceDate BETWEEN :start AND :end " +
+           "ORDER BY b.invoiceDate DESC")
+    List<Bill> findReferralBillsByDoctorBetween(@Param("organizationId") Integer organizationId,
+                                                @Param("doctorId") Long doctorId,
+                                                @Param("start") OffsetDateTime start,
+                                                @Param("end") OffsetDateTime end);
+
     Page<Bill> findAll(Specification<Bill> spec, Pageable pageable);
 }

@@ -47,6 +47,7 @@ public class ServiceRequestService {
     private final SpecimenService specimenService;
     private final OrganizationAnalyteInterpretationRuleService organizationAnalyteInterpretationRuleService;
     private final OrganizationTestAnalyteRepository organizationTestAnalyteRepository;
+    private final OrganizationTestAnalyteMappingRepository organizationTestAnalyteMappingRepository;
     private final TestPackageRepository testPackageRepository;
 
     public ServiceRequestService(ServiceRequestRepository serviceRequestRepository,
@@ -57,7 +58,7 @@ public class ServiceRequestService {
                                  TestRepository testRepository,
                                  OrganizationTestRepository organizationTestRepository,
                                  OrganizationTestService organizationTestService, SecurityService securityService, TestAnalyteRepository testAnalyteRepository, ReferenceRangeRepository referenceRangeRepository, SpecimenService specimenService,
-                                 OrganizationAnalyteInterpretationRuleService organizationAnalyteInterpretationRuleService, OrganizationTestAnalyteRepository organizationTestAnalyteRepository, TestPackageRepository testPackageRepository) {
+                                 OrganizationAnalyteInterpretationRuleService organizationAnalyteInterpretationRuleService, OrganizationTestAnalyteRepository organizationTestAnalyteRepository, OrganizationTestAnalyteMappingRepository organizationTestAnalyteMappingRepository, TestPackageRepository testPackageRepository) {
         this.serviceRequestRepository = serviceRequestRepository;
         this.serviceRequestItemRepository = serviceRequestItemRepository;
         this.patientRepository = patientRepository;
@@ -72,6 +73,7 @@ public class ServiceRequestService {
         this.specimenService = specimenService;
         this.organizationAnalyteInterpretationRuleService = organizationAnalyteInterpretationRuleService;
         this.organizationTestAnalyteRepository = organizationTestAnalyteRepository;
+        this.organizationTestAnalyteMappingRepository = organizationTestAnalyteMappingRepository;
         this.testPackageRepository = testPackageRepository;
     }
 
@@ -445,7 +447,13 @@ public class ServiceRequestService {
         return items.stream()
                 .map(item -> {
                     Test test = item.getTest();
-                    List<TestAnalyte> analytes = testAnalyteRepository.findByParentTestId(test.getId());
+                    List<OrganizationTestAnalyteMapping> explicitMappings = organizationTestAnalyteMappingRepository
+                            .findByOrganizationIdAndTestIdOrderByDisplayOrderAsc(organizationId, test.getId());
+                    List<TestAnalyte> analytes = explicitMappings.isEmpty()
+                            ? testAnalyteRepository.findByParentTestId(test.getId())
+                            : explicitMappings.stream()
+                                    .map(OrganizationTestAnalyteMapping::getTestAnalyte)
+                                    .collect(Collectors.toList());
 
                     List<AnalyteDetailResponse> analyteDetailsList = analytes.stream()
                             .map(analyte -> {
