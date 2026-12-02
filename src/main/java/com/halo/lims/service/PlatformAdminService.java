@@ -69,6 +69,7 @@ public class PlatformAdminService {
 
         List<PlatformOrganizationSummaryDTO> summaries = allOrgs.stream()
                 .filter(o -> o.getParentOrganization() == null)
+                .filter(o -> !"platform".equalsIgnoreCase(o.getOrgType()))
                 .sorted(Comparator.comparing(Organization::getId).reversed())
                 .map(org -> toSummaryDTO(org, branchCounts.getOrDefault(org.getId(), 0L)))
                 .collect(Collectors.toList());
