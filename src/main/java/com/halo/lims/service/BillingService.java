@@ -111,6 +111,7 @@ public class BillingService {
                 .collect(Collectors.toMap(ot -> ot.getTest().getId(), ot -> ot));
 
         List<BillLineItem> snapshotLineItems = new ArrayList<>();
+        Set<Long> completePackageIds = findCompletePackageIds(allItems);
         Set<Long> processedPackageIds = new HashSet<>();
         for (ServiceRequest sr : serviceRequests) {
             if (!sr.getPatient().getId().equals(patient.getId())) {
@@ -125,7 +126,7 @@ public class BillingService {
                     .toList();
 
             for (ServiceRequestItem item : srItems) {
-                if (item.getTestPackage() != null) {
+                if (item.getTestPackage() != null && completePackageIds.contains(item.getTestPackage().getId())) {
                     Long pkgId = item.getTestPackage().getId();
                     if (!processedPackageIds.contains(pkgId)) {
                         processedPackageIds.add(pkgId);
@@ -303,12 +304,13 @@ public class BillingService {
         Map<Integer, OrganizationTest> orgTestMap = organizationTestRepository.findByOrganization_IdAndTest_IdIn(organization.getId(), testIds)
                 .stream().collect(Collectors.toMap(ot -> ot.getTest().getId(), ot -> ot));
 
+        Set<Long> completePackageIds = findCompletePackageIds(allItems);
         Set<Long> processedUpdatePackageIds = new HashSet<>();
         for (ServiceRequest sr : serviceRequests) {
             List<ServiceRequestItem> srItems = allItems.stream()
                     .filter(i -> i.getServiceRequest().getId().equals(sr.getId())).toList();
             for (ServiceRequestItem item : srItems) {
-                if (item.getTestPackage() != null) {
+                if (item.getTestPackage() != null && completePackageIds.contains(item.getTestPackage().getId())) {
                     Long pkgId = item.getTestPackage().getId();
                     if (!processedUpdatePackageIds.contains(pkgId)) {
                         processedUpdatePackageIds.add(pkgId);
@@ -420,8 +422,9 @@ public class BillingService {
         Map<Integer, OrganizationTest> orgTestMap = organizationTestRepository.findByOrganization_IdAndTest_IdIn(organization.getId(), testIds)
                 .stream().collect(Collectors.toMap(ot -> ot.getTest().getId(), ot -> ot));
 
+        Set<Long> completePackageIds = findCompletePackageIds(allItems);
         Map<Long, List<String>> packageTestNames = allItems.stream()
-                .filter(i -> i.getTestPackage() != null)
+                .filter(i -> i.getTestPackage() != null && completePackageIds.contains(i.getTestPackage().getId()))
                 .collect(Collectors.groupingBy(
                         i -> i.getTestPackage().getId(),
                         Collectors.mapping(i -> i.getTest().getTestName(), Collectors.toList())
@@ -434,7 +437,7 @@ public class BillingService {
                     .filter(i -> i.getServiceRequest().getId().equals(sr.getId())).toList();
             List<BillableTest> billableTests = new ArrayList<>();
             for (ServiceRequestItem item : srItems) {
-                if (item.getTestPackage() != null) {
+                if (item.getTestPackage() != null && completePackageIds.contains(item.getTestPackage().getId())) {
                     Long pkgId = item.getTestPackage().getId();
                     if (!processedPackageIds.contains(pkgId)) {
                         processedPackageIds.add(pkgId);
@@ -465,11 +468,13 @@ public class BillingService {
         return new BillableDetailsResponse(encounter.getLocalEncounterValue(), billableServiceRequests);
     }
 
+    @Transactional(readOnly = true)
     public PagedResponse<BillListResponse> searchBills(
             Integer organizationId, LocalDate startDate, LocalDate endDate, String query, int page, int size) {
         return searchBills(organizationId, startDate, endDate, query, page, size, "invoiceDate", "DESC");
     }
 
+    @Transactional(readOnly = true)
     public PagedResponse<BillListResponse> searchBills(
             Integer organizationId, LocalDate startDate, LocalDate endDate, String query, int page, int size, String sortBy, String sortDir) {
 
@@ -548,17 +553,33 @@ public class BillingService {
             Patient patient = bill.getPatient();
             List<ServiceRequest> relatedSrs = encounterToSrMap.getOrDefault(encounter.getId(), Collections.emptyList());
             List<Integer> relatedSrIds = relatedSrs.stream().map(ServiceRequest::getId).collect(Collectors.toList());
-            
-            List<BillListResponse.TestItem> testItems = relatedSrs.stream()
+            List<ServiceRequestItem> encounterItems = relatedSrs.stream()
                     .flatMap(sr -> serviceRequestItems.stream()
-                        .filter(item -> item.getServiceRequest().getId().equals(sr.getId()) && item.getTest() != null)
-                        .map(item -> new BillListResponse.TestItem(
-                                item.getTest().getTestName(), 
-                                testPriceMap.getOrDefault(item.getTest().getId(), BigDecimal.ZERO))))
-                    .collect(Collectors.toList());
+                            .filter(item -> item.getServiceRequest().getId().equals(sr.getId()) && item.getTest() != null))
+                    .toList();
 
-            List<String> testNames = testItems.stream()
-                    .map(BillListResponse.TestItem::getTestName)
+            Set<Long> completePackageIds = findCompletePackageIds(encounterItems);
+            Set<Long> processedPackageIds = new HashSet<>();
+            List<BillListResponse.TestItem> testItems = new ArrayList<>();
+            for (ServiceRequestItem item : encounterItems) {
+                if (item.getTestPackage() != null && completePackageIds.contains(item.getTestPackage().getId())) {
+                    Long pkgId = item.getTestPackage().getId();
+                    if (processedPackageIds.add(pkgId)) {
+                        BigDecimal pkgPrice = item.getTestPackage().getPrice() != null
+                                ? item.getTestPackage().getPrice()
+                                : BigDecimal.ZERO;
+                        testItems.add(new BillListResponse.TestItem(item.getTestPackage().getPackageName(), pkgPrice));
+                    }
+                } else {
+                    testItems.add(new BillListResponse.TestItem(
+                            item.getTest().getTestName(),
+                            testPriceMap.getOrDefault(item.getTest().getId(), BigDecimal.ZERO)
+                    ));
+                }
+            }
+
+            List<String> testNames = encounterItems.stream()
+                    .map(item -> item.getTest().getTestName())
                     .distinct()
                     .collect(Collectors.toList());
 
@@ -579,7 +600,8 @@ public class BillingService {
                     relatedSrIds,
                     testNames,
                     testItems,
-                    encounter.getStatus()
+                    encounter.getStatus(),
+                    resolveReferringDoctorName(encounter)
             );
         }).collect(Collectors.toList());
 
@@ -602,6 +624,7 @@ public class BillingService {
 
         response.setEncounterId(bill.getEncounter().getId());
         response.setEncounterLocalValue(bill.getEncounter().getLocalEncounterValue());
+        response.setReferenceDoctor(resolveReferringDoctorName(bill.getEncounter()));
 
         response.setPatientId(bill.getPatient().getId());
         response.setPatientMrn(bill.getPatient().getLocalMrnValue());
@@ -665,5 +688,53 @@ public class BillingService {
 
         response.setServiceRequests(srDetails);
         return response;
+    }
+
+    /**
+     * Returns package IDs whose full configured test set is present in the given items.
+     * Partial packages (e.g. when a user removes a test from a package) are excluded so they
+     * fall back to individual test pricing.
+     */
+    private Set<Long> findCompletePackageIds(List<ServiceRequestItem> items) {
+        Map<Long, TestPackage> packagesById = new HashMap<>();
+        Map<Long, Set<Integer>> presentTestsByPkg = new HashMap<>();
+
+        for (ServiceRequestItem item : items) {
+            TestPackage pkg = item.getTestPackage();
+            if (pkg != null && item.getTest() != null) {
+                packagesById.putIfAbsent(pkg.getId(), pkg);
+                presentTestsByPkg
+                        .computeIfAbsent(pkg.getId(), k -> new HashSet<>())
+                        .add(item.getTest().getId());
+            }
+        }
+
+        Set<Long> completeIds = new HashSet<>();
+        for (Map.Entry<Long, TestPackage> entry : packagesById.entrySet()) {
+            TestPackage pkg = entry.getValue();
+            List<Test> configuredTests = pkg.getTests();
+            if (configuredTests == null || configuredTests.isEmpty()) {
+                continue;
+            }
+            Set<Integer> presentIds = presentTestsByPkg.getOrDefault(entry.getKey(), Collections.emptySet());
+            boolean allPresent = configuredTests.stream().allMatch(t -> presentIds.contains(t.getId()));
+            if (allPresent) {
+                completeIds.add(entry.getKey());
+            }
+        }
+        return completeIds;
+    }
+
+    private String resolveReferringDoctorName(Encounter encounter) {
+        if (encounter == null) {
+            return null;
+        }
+        if (StringUtils.isNotBlank(encounter.getReferenceDoctor())) {
+            return encounter.getReferenceDoctor().trim();
+        }
+        if (encounter.getReferringDoctor() != null && StringUtils.isNotBlank(encounter.getReferringDoctor().getDoctorName())) {
+            return encounter.getReferringDoctor().getDoctorName().trim();
+        }
+        return null;
     }
 }

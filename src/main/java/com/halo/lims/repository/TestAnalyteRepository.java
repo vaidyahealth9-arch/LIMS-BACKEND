@@ -11,6 +11,7 @@ import java.util.Optional;
 public interface TestAnalyteRepository extends JpaRepository<TestAnalyte, Integer> {
     Optional<TestAnalyte> findByAnalyteCode(String analyteCode);
     List<TestAnalyte> findByParentTestId(Integer parentTestId);
+    List<TestAnalyte> findByParentTestIdIn(List<Integer> parentTestIds);
     boolean existsByAnalyteCode(String analyteCode);
 
     boolean existsByParentTestId(Integer id);

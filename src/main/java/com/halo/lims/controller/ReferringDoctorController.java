@@ -1,16 +1,20 @@
 package com.halo.lims.controller;
 
-import com.halo.lims.model.Organization;
-import com.halo.lims.model.ReferringDoctor;
-import com.halo.lims.repository.EncounterRepository;
-import com.halo.lims.repository.OrganizationRepository;
-import com.halo.lims.repository.ReferringDoctorRepository;
+import com.halo.lims.dto.referral.ReferralLedgerResponse;
+import com.halo.lims.dto.referral.ReferralPayoutRequest;
+import com.halo.lims.dto.referral.ReferralPayoutResponse;
+import com.halo.lims.dto.referral.ReferringDoctorSummaryResponse;
+import com.halo.lims.model.User;
+import com.halo.lims.security.SecurityService;
+import com.halo.lims.service.ReferringDoctorService;
+import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -18,88 +22,66 @@ import java.util.Map;
 @RequestMapping("/api/referring-doctors")
 public class ReferringDoctorController {
 
-    private final ReferringDoctorRepository doctorRepository;
-    private final OrganizationRepository organizationRepository;
-    private final EncounterRepository encounterRepository;
+    private final ReferringDoctorService referringDoctorService;
+    private final SecurityService securityService;
 
-    public ReferringDoctorController(ReferringDoctorRepository doctorRepository,
-                                     OrganizationRepository organizationRepository,
-                                     EncounterRepository encounterRepository) {
-        this.doctorRepository = doctorRepository;
-        this.organizationRepository = organizationRepository;
-        this.encounterRepository = encounterRepository;
+    public ReferringDoctorController(ReferringDoctorService referringDoctorService,
+                                     SecurityService securityService) {
+        this.referringDoctorService = referringDoctorService;
+        this.securityService = securityService;
     }
 
     @GetMapping
-    public ResponseEntity<List<ReferringDoctor>> getDoctors(@RequestParam Integer organizationId) {
-        Organization org = organizationRepository.findById(organizationId)
-                .orElseThrow(() -> new IllegalArgumentException("Organization not found: " + organizationId));
-        return ResponseEntity.ok(doctorRepository.findByOrganization(org));
+    @PreAuthorize("@securityService.isUserInOrganization(#organizationId)")
+    public ResponseEntity<List<ReferringDoctorSummaryResponse>> getDoctors(
+            @RequestParam Integer organizationId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return ResponseEntity.ok(referringDoctorService.getDoctorsWithSummary(organizationId, fromDate, toDate));
+    }
+
+    @GetMapping("/{id}/ledger")
+    @PreAuthorize("@securityService.isUserInOrganization(#organizationId)")
+    public ResponseEntity<ReferralLedgerResponse> getDoctorLedger(
+            @PathVariable Long id,
+            @RequestParam Integer organizationId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return ResponseEntity.ok(referringDoctorService.getDoctorLedger(organizationId, id, fromDate, toDate));
+    }
+
+    @PostMapping("/{id}/payouts")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'ACCOUNTANT', 'SUPER_ADMIN') and @securityService.isUserInOrganization(#organizationId)")
+    public ResponseEntity<ReferralPayoutResponse> recordPayout(
+            @PathVariable Long id,
+            @RequestParam Integer organizationId,
+            @Valid @RequestBody ReferralPayoutRequest request) {
+        User currentUser = securityService.getAuthenticatedUser();
+        Integer userId = currentUser != null ? currentUser.getId() : null;
+        return new ResponseEntity<>(
+                referringDoctorService.recordPayout(organizationId, id, request, userId),
+                HttpStatus.CREATED);
     }
 
     @PostMapping
-    public ResponseEntity<ReferringDoctor> createDoctor(@RequestParam Integer organizationId,
-                                                        @RequestBody Map<String, Object> body) {
-        Organization org = organizationRepository.findById(organizationId)
-                .orElseThrow(() -> new IllegalArgumentException("Organization not found: " + organizationId));
-
-        String doctorName = body.get("doctorName") != null ? body.get("doctorName").toString().trim() : "";
-        if (doctorName.isEmpty()) {
-            throw new IllegalArgumentException("Doctor name is required");
-        }
-
-        var existing = doctorRepository.findFirstByOrganizationAndDoctorNameIgnoreCase(org, doctorName);
-        if (existing.isPresent()) {
-            ReferringDoctor doc = existing.get();
-            if (Boolean.FALSE.equals(doc.getIsActive())) {
-                doc.setIsActive(true);
-                doc = doctorRepository.save(doc);
-            }
-            return ResponseEntity.ok(doc);
-        }
-
-        ReferringDoctor doc = ReferringDoctor.builder()
-                .organization(org)
-                .doctorName(doctorName)
-                .clinicName((String) body.get("clinicName"))
-                .contactPhone((String) body.get("contactPhone"))
-                .contactEmail((String) body.get("contactEmail"))
-                .mciRegNo((String) body.get("mciRegNo"))
-                .commissionPercent(body.get("commissionPercent") != null 
-                        ? new BigDecimal(body.get("commissionPercent").toString()) 
-                        : BigDecimal.ZERO)
-                .isActive(body.get("isActive") != null ? (Boolean) body.get("isActive") : true)
-                .build();
-
-        return new ResponseEntity<>(doctorRepository.save(doc), HttpStatus.CREATED);
+    @PreAuthorize("@securityService.isUserInOrganization(#organizationId)")
+    public ResponseEntity<ReferringDoctorSummaryResponse> createDoctor(
+            @RequestParam Integer organizationId,
+            @RequestBody Map<String, Object> body) {
+        ReferringDoctorSummaryResponse created = referringDoctorService.createDoctor(organizationId, body);
+        return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ReferringDoctor> updateDoctor(@PathVariable Long id,
-                                                        @RequestBody Map<String, Object> body) {
-        ReferringDoctor doc = doctorRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Doctor not found: " + id));
-
-        if (body.containsKey("doctorName")) doc.setDoctorName((String) body.get("doctorName"));
-        if (body.containsKey("clinicName")) doc.setClinicName((String) body.get("clinicName"));
-        if (body.containsKey("contactPhone")) doc.setContactPhone((String) body.get("contactPhone"));
-        if (body.containsKey("contactEmail")) doc.setContactEmail((String) body.get("contactEmail"));
-        if (body.containsKey("mciRegNo")) doc.setMciRegNo((String) body.get("mciRegNo"));
-        if (body.containsKey("commissionPercent") && body.get("commissionPercent") != null) {
-            doc.setCommissionPercent(new BigDecimal(body.get("commissionPercent").toString()));
-        }
-        if (body.containsKey("isActive") && body.get("isActive") != null) {
-            doc.setIsActive((Boolean) body.get("isActive"));
-        }
-
-        return ResponseEntity.ok(doctorRepository.save(doc));
+    public ResponseEntity<ReferringDoctorSummaryResponse> updateDoctor(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(referringDoctorService.updateDoctor(id, body));
     }
 
     @DeleteMapping("/{id}")
-    @Transactional
     public ResponseEntity<Void> deleteDoctor(@PathVariable Long id) {
-        encounterRepository.clearReferringDoctorByDoctorId(id);
-        doctorRepository.deleteById(id);
+        referringDoctorService.deleteDoctor(id);
         return ResponseEntity.noContent().build();
     }
 }

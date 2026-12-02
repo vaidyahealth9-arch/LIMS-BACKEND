@@ -2,6 +2,7 @@ package com.halo.lims.dto.organization.test;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 public class OrganizationTestResponse {
     private Integer organizationId;
@@ -17,6 +18,7 @@ public class OrganizationTestResponse {
     private Integer specimenTypeId;
     private String specimenTypeName;
     private Integer defaultNumberOfSpecimens;
+    private List<Integer> analyteIds;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 
@@ -61,6 +63,9 @@ public class OrganizationTestResponse {
 
     public Integer getDefaultNumberOfSpecimens() { return defaultNumberOfSpecimens; }
     public void setDefaultNumberOfSpecimens(Integer defaultNumberOfSpecimens) { this.defaultNumberOfSpecimens = defaultNumberOfSpecimens; }
+
+    public List<Integer> getAnalyteIds() { return analyteIds; }
+    public void setAnalyteIds(List<Integer> analyteIds) { this.analyteIds = analyteIds; }
 
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }

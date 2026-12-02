@@ -4,12 +4,12 @@ import com.halo.lims.dto.organization.test.OrganizationTestRequest;
 import com.halo.lims.dto.organization.test.OrganizationTestResponse;
 import com.halo.lims.model.Organization;
 import com.halo.lims.model.OrganizationTest;
-import com.halo.lims.model.OrganizationTestAnalyte;
+import com.halo.lims.model.OrganizationTestAnalyteMapping;
 import com.halo.lims.model.SpecimenType;
 import com.halo.lims.model.Test;
 import com.halo.lims.model.TestAnalyte;
 import com.halo.lims.repository.OrganizationRepository;
-import com.halo.lims.repository.OrganizationTestAnalyteRepository;
+import com.halo.lims.repository.OrganizationTestAnalyteMappingRepository;
 import com.halo.lims.repository.OrganizationTestRepository;
 import com.halo.lims.repository.SpecimenTypeRepository;
 import com.halo.lims.repository.TestAnalyteRepository;
@@ -19,8 +19,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -30,17 +32,23 @@ public class OrganizationTestService {
     private final OrganizationRepository organizationRepository;
     private final TestRepository testRepository;
     private final SpecimenTypeRepository specimenTypeRepository;
+    private final OrganizationTestAnalyteMappingRepository organizationTestAnalyteMappingRepository;
+    private final TestAnalyteRepository testAnalyteRepository;
     private final SecurityService securityService;
 
     public OrganizationTestService(OrganizationTestRepository organizationTestRepository,
                                    OrganizationRepository organizationRepository,
                                    TestRepository testRepository,
                                    SpecimenTypeRepository specimenTypeRepository,
+                                   OrganizationTestAnalyteMappingRepository organizationTestAnalyteMappingRepository,
+                                   TestAnalyteRepository testAnalyteRepository,
                                    SecurityService securityService) {
         this.organizationTestRepository = organizationTestRepository;
         this.organizationRepository = organizationRepository;
         this.testRepository = testRepository;
         this.specimenTypeRepository = specimenTypeRepository;
+        this.organizationTestAnalyteMappingRepository = organizationTestAnalyteMappingRepository;
+        this.testAnalyteRepository = testAnalyteRepository;
         this.securityService = securityService;
     }
 
@@ -101,10 +109,12 @@ public class OrganizationTestService {
             throw new org.springframework.security.access.AccessDeniedException("User not authorized to view tests for organization ID: " + organizationId);
         }
 
-        return organizationTestRepository.findByOrganization_Id(organizationId).stream()
-                .sorted(Comparator.comparing(ot -> ot.getTest() != null && ot.getTest().getTestName() != null ? ot.getTest().getTestName() : "", String.CASE_INSENSITIVE_ORDER))
-                .map(this::mapToOrganizationTestResponse)
-                .collect(Collectors.toList());
+        return mapToOrganizationTestResponses(
+                organizationId,
+                organizationTestRepository.findByOrganization_Id(organizationId).stream()
+                        .sorted(Comparator.comparing(ot -> ot.getTest() != null && ot.getTest().getTestName() != null ? ot.getTest().getTestName() : "", String.CASE_INSENSITIVE_ORDER))
+                        .collect(Collectors.toList())
+        );
     }
 
     @Transactional
@@ -129,9 +139,7 @@ public class OrganizationTestService {
         organizationTests.forEach(organizationTest -> organizationTest.setPrice(price));
         List<OrganizationTest> saved = organizationTestRepository.saveAll(organizationTests);
 
-        return saved.stream()
-                .map(this::mapToOrganizationTestResponse)
-                .collect(Collectors.toList());
+        return mapToOrganizationTestResponses(organizationId, saved);
     }
 
     /**
@@ -145,10 +153,12 @@ public class OrganizationTestService {
             throw new org.springframework.security.access.AccessDeniedException("User not authorized to view enabled tests for organization ID: " + organizationId);
         }
 
-        return organizationTestRepository.findByOrganization_IdAndIsEnabled(organizationId, true).stream()
-                .sorted(Comparator.comparing(ot -> ot.getTest() != null && ot.getTest().getTestName() != null ? ot.getTest().getTestName() : "", String.CASE_INSENSITIVE_ORDER))
-                .map(this::mapToOrganizationTestResponse)
-                .collect(Collectors.toList());
+        return mapToOrganizationTestResponses(
+                organizationId,
+                organizationTestRepository.findByOrganization_IdAndIsEnabled(organizationId, true).stream()
+                        .sorted(Comparator.comparing(ot -> ot.getTest() != null && ot.getTest().getTestName() != null ? ot.getTest().getTestName() : "", String.CASE_INSENSITIVE_ORDER))
+                        .collect(Collectors.toList())
+        );
     }
 
     @Transactional
@@ -169,7 +179,67 @@ public class OrganizationTestService {
                 });
     }
 
+    private List<OrganizationTestResponse> mapToOrganizationTestResponses(
+            Integer organizationId, List<OrganizationTest> organizationTests) {
+        if (organizationTests == null || organizationTests.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Map<Integer, List<Integer>> mappedByTestId = organizationTestAnalyteMappingRepository
+                .findByOrganizationIdOrderByDisplayOrderAsc(organizationId)
+                .stream()
+                .filter(m -> m.getTest() != null && m.getTestAnalyte() != null)
+                .collect(Collectors.groupingBy(
+                        m -> m.getTest().getId(),
+                        Collectors.mapping(m -> m.getTestAnalyte().getId(), Collectors.toList())
+                ));
+
+        List<Integer> unmappedTestIds = organizationTests.stream()
+                .map(ot -> ot.getTest().getId())
+                .filter(tid -> !mappedByTestId.containsKey(tid))
+                .distinct()
+                .collect(Collectors.toList());
+
+        Map<Integer, List<Integer>> parentAnalyteIdsByTestId = unmappedTestIds.isEmpty()
+                ? Collections.emptyMap()
+                : testAnalyteRepository.findByParentTestIdIn(unmappedTestIds).stream()
+                        .filter(a -> a.getParentTest() != null)
+                        .collect(Collectors.groupingBy(
+                                a -> a.getParentTest().getId(),
+                                Collectors.mapping(TestAnalyte::getId, Collectors.toList())
+                        ));
+
+        return organizationTests.stream()
+                .map(ot -> {
+                    Integer tid = ot.getTest().getId();
+                    List<Integer> analyteIds = mappedByTestId.getOrDefault(
+                            tid,
+                            parentAnalyteIdsByTestId.getOrDefault(tid, Collections.emptyList())
+                    );
+                    return mapToOrganizationTestResponse(ot, analyteIds);
+                })
+                .collect(Collectors.toList());
+    }
+
     private OrganizationTestResponse mapToOrganizationTestResponse(OrganizationTest organizationTest) {
+        Integer orgId = organizationTest.getOrganization().getId();
+        Integer testId = organizationTest.getTest().getId();
+        List<Integer> mappedIds = organizationTestAnalyteMappingRepository
+                .findByOrganizationIdAndTestIdOrderByDisplayOrderAsc(orgId, testId)
+                .stream()
+                .map(m -> m.getTestAnalyte().getId())
+                .collect(Collectors.toList());
+
+        if (mappedIds.isEmpty()) {
+            mappedIds = testAnalyteRepository.findByParentTestId(testId).stream()
+                    .map(TestAnalyte::getId)
+                    .collect(Collectors.toList());
+        }
+        return mapToOrganizationTestResponse(organizationTest, mappedIds);
+    }
+
+    private OrganizationTestResponse mapToOrganizationTestResponse(
+            OrganizationTest organizationTest, List<Integer> analyteIds) {
         OrganizationTestResponse response = new OrganizationTestResponse();
         response.setOrganizationId(organizationTest.getOrganization().getId());
         response.setOrganizationName(organizationTest.getOrganization().getOrganizationName());
@@ -182,6 +252,7 @@ public class OrganizationTestService {
         response.setIsEnabled(organizationTest.getIsEnabled());
         response.setPrice(organizationTest.getPrice());
         response.setDefaultNumberOfSpecimens(organizationTest.getDefaultNumberOfSpecimens());
+        response.setAnalyteIds(analyteIds != null ? analyteIds : Collections.emptyList());
         if (organizationTest.getSpecimenType() != null) {
             response.setSpecimenTypeId(organizationTest.getSpecimenType().getId());
             response.setSpecimenTypeName(organizationTest.getSpecimenType().getName());

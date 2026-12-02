@@ -5,16 +5,23 @@ import com.halo.lims.dto.organizationTestAnalyte.OrganizationTestAnalyteDto;
 import com.halo.lims.dto.organizationTestAnalyte.UpdateOrganizationTestAnalyteRequest;
 import com.halo.lims.model.Organization;
 import com.halo.lims.model.OrganizationTestAnalyte;
+import com.halo.lims.model.OrganizationTestAnalyteMapping;
+import com.halo.lims.model.Test;
 import com.halo.lims.model.TestAnalyte;
 import com.halo.lims.model.compositeKeys.OrganizationTestAnalyteId;
 import com.halo.lims.repository.OrganizationRepository;
+import com.halo.lims.repository.OrganizationTestAnalyteMappingRepository;
 import com.halo.lims.repository.OrganizationTestAnalyteRepository;
 import com.halo.lims.repository.TestAnalyteRepository;
+import com.halo.lims.repository.TestRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -22,7 +29,9 @@ import java.util.stream.Collectors;
 public class OrganizationTestAnalyteService {
 
     private final OrganizationTestAnalyteRepository organizationTestAnalyteRepository;
+    private final OrganizationTestAnalyteMappingRepository organizationTestAnalyteMappingRepository;
     private final OrganizationRepository organizationRepository;
+    private final TestRepository testRepository;
     private final TestAnalyteRepository testAnalyteRepository;
 
     public OrganizationTestAnalyteDto createOrganizationTestAnalyte(CreateOrganizationTestAnalyteRequest request) {
@@ -76,18 +85,34 @@ public class OrganizationTestAnalyteService {
 
     @Transactional
     public void bulkUpdateOrganizationTestAnalytes(Integer organizationId, Integer testId, List<Integer> analyteIds) {
-        organizationTestAnalyteRepository.deleteByOrganizationIdAndTestId(organizationId, testId);
         Organization organization = organizationRepository.findById(organizationId)
                 .orElseThrow(() -> new RuntimeException("Organization not found"));
-        analyteIds.forEach(analyteId -> {
+        Test test = testRepository.findById(testId)
+                .orElseThrow(() -> new RuntimeException("Test not found"));
+
+        organizationTestAnalyteMappingRepository.deleteByOrganizationIdAndTestId(organizationId, testId);
+
+        if (analyteIds == null || analyteIds.isEmpty()) {
+            return;
+        }
+
+        Set<Integer> uniqueAnalyteIds = new LinkedHashSet<>(analyteIds);
+        List<OrganizationTestAnalyteMapping> mappings = new ArrayList<>();
+        int order = 0;
+        for (Integer analyteId : uniqueAnalyteIds) {
+            if (analyteId == null) {
+                continue;
+            }
             TestAnalyte testAnalyte = testAnalyteRepository.findById(analyteId)
                     .orElseThrow(() -> new RuntimeException("TestAnalyte not found"));
-            OrganizationTestAnalyte organizationTestAnalyte = OrganizationTestAnalyte.builder()
+            mappings.add(OrganizationTestAnalyteMapping.builder()
                     .organization(organization)
+                    .test(test)
                     .testAnalyte(testAnalyte)
-                    .build();
-            organizationTestAnalyteRepository.save(organizationTestAnalyte);
-        });
+                    .displayOrder(order++)
+                    .build());
+        }
+        organizationTestAnalyteMappingRepository.saveAll(mappings);
     }
 
     private OrganizationTestAnalyteDto toDto(OrganizationTestAnalyte organizationTestAnalyte) {
