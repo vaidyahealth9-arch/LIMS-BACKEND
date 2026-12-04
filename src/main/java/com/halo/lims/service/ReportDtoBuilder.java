@@ -11,6 +11,7 @@ import com.halo.lims.dto.report.PatientDetails;
 import com.halo.lims.dto.report.ReportApprovalStatusResponse;
 import com.halo.lims.dto.report.ReportMetadataDTO;
 import com.halo.lims.dto.report.TestGroup;
+import com.halo.lims.util.ClinicalRangeEvaluator;
 import com.halo.lims.model.Observation;
 import com.halo.lims.model.Organization;
 import com.halo.lims.model.OrganizationAnalyteInterpretationRule;
@@ -621,8 +622,8 @@ public class ReportDtoBuilder {
                 boolean hasSpecificParts = false;
                 
                 for (String part : parts) {
-                    boolean genderMatch = matchesGender(part, gender);
-                    boolean ageMatch = matchesAge(part, dob);
+                    boolean genderMatch = ClinicalRangeEvaluator.matchesGenderText(part, gender);
+                    boolean ageMatch = ClinicalRangeEvaluator.matchesAgeText(part, dob);
                     
                     String partLower = part.toLowerCase();
                     boolean isSpecific = partLower.matches(".*\\b(f|male|males|men|man|female|females|women|woman|yr|year|age|d|m|y|month|day|week)s?\\b.*");
@@ -699,7 +700,7 @@ public class ReportDtoBuilder {
 
                     cond = cond.trim();
                     label = label.trim();
-                    String code = mapLabelToInterpretationCode(label);
+                    String code = ClinicalRangeEvaluator.mapLabelToInterpretationCode(label);
 
                     BigDecimal partLow = null;
                     BigDecimal partHigh = null;
@@ -1017,117 +1018,4 @@ public class ReportDtoBuilder {
         return value == null ? "" : value;
     }
 
-    private boolean matchesGender(String text, String patientGender) {
-        if (patientGender == null) return true;
-        String clean = text.toLowerCase();
-        boolean mentionsMale = clean.matches(".*\\b(m|male|males|men|man)\\b.*");
-        boolean mentionsFemale = clean.matches(".*\\b(f|female|females|women|woman)\\b.*");
-        
-        if ("male".equalsIgnoreCase(patientGender)) {
-            if (mentionsFemale && !mentionsMale) {
-                return false;
-            }
-            if (mentionsMale && !mentionsFemale) {
-                return true;
-            }
-        } else if ("female".equalsIgnoreCase(patientGender)) {
-            if (mentionsMale && !mentionsFemale) {
-                return false;
-            }
-            if (mentionsFemale && !mentionsMale) {
-                return true;
-            }
-        }
-        return true;
-    }
-
-    private boolean matchesAge(String text, LocalDate dob) {
-        if (dob == null) return true;
-        
-        long ageDays = java.time.temporal.ChronoUnit.DAYS.between(dob, java.time.LocalDate.now());
-        String clean = text.toLowerCase().trim();
-        
-        // 1. Check age range pattern
-        Matcher mRange = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*([a-zA-Z]*)\\s*(?:-|–|—|to)\\s*(\\d+(?:\\.\\d+)?)\\s*\\b(d|w|m|y|yr|year|month|day|week)s?\\b", Pattern.CASE_INSENSITIVE).matcher(clean);
-        if (mRange.find()) {
-            double val1 = Double.parseDouble(mRange.group(1));
-            String unit1 = mRange.group(2).trim();
-            double val2 = Double.parseDouble(mRange.group(3));
-            String unit2 = mRange.group(4).trim();
-            if (unit1.isEmpty()) {
-                unit1 = unit2;
-            }
-            double days1 = convertToDays(val1, unit1);
-            double days2 = convertToDays(val2, unit2);
-            return ageDays >= days1 && ageDays <= days2;
-        }
-        
-        // 2. Check less than pattern
-        Matcher mLess = Pattern.compile("(?:<|≤|<=|under|less\\s+than)\\s*(\\d+(?:\\.\\d+)?)\\s*\\b(d|w|m|y|yr|year|month|day|week)s?\\b", Pattern.CASE_INSENSITIVE).matcher(clean);
-        if (mLess.find()) {
-            double val = Double.parseDouble(mLess.group(1));
-            String unit = mLess.group(2);
-            double limitDays = convertToDays(val, unit);
-            return ageDays < limitDays;
-        }
-        
-        // 3. Check greater than pattern
-        Matcher mGreater = Pattern.compile("(?:>|≥|>=|over|above|greater\\s+than)\\s*(\\d+(?:\\.\\d+)?)\\s*\\b(d|w|m|y|yr|year|month|day|week)s?\\b", Pattern.CASE_INSENSITIVE).matcher(clean);
-        if (mGreater.find()) {
-            double val = Double.parseDouble(mGreater.group(1));
-            String unit = mGreater.group(2);
-            double limitDays = convertToDays(val, unit);
-            return ageDays > limitDays;
-        }
-        
-        return true;
-    }
-
-    private double convertToDays(double value, String unit) {
-        if (unit == null || unit.isEmpty()) {
-            return value * 365.25;
-        }
-        String u = unit.toLowerCase().trim();
-        if (u.startsWith("d")) {
-            return value;
-        } else if (u.startsWith("w")) {
-            return value * 7.0;
-        } else if (u.startsWith("m")) {
-            return value * 30.4375;
-        } else if (u.startsWith("y")) {
-            return value * 365.25;
-        } else if (u.startsWith("a")) { // "age"
-            return value * 365.25;
-        }
-        return value * 365.25;
-    }
-
-    private String mapLabelToInterpretationCode(String label) {
-        if (label == null) return "N";
-        String clean = label.trim().toLowerCase();
-        
-        if (clean.contains("normal") || clean.contains("negative") || clean.contains("absent") ||
-            clean.contains("non-reactive") || clean.contains("non reactive") || clean.contains("nil") ||
-            clean.contains("sufficiency") || clean.contains("sufficient") || clean.contains("desirable") ||
-            clean.contains("optimal") || clean.contains("non-diabetic") || clean.contains("non-smokers") ||
-            clean.contains("control") || clean.contains("clear")) {
-            return "N";
-        }
-        
-        if (clean.contains("deficiency") || clean.contains("insufficiency") || clean.contains("low") ||
-            clean.contains("decreased") || clean.contains("below")) {
-            return "L";
-        }
-        
-        if (clean.contains("positive") || clean.contains("reactive") || clean.contains("present") ||
-            clean.contains("abnormal") || clean.contains("toxicity") || clean.contains("high") ||
-            clean.contains("significant") || clean.contains("diabetic") || clean.contains("diabetes") ||
-            clean.contains("smokers") || clean.contains("elevated") || clean.contains("above") ||
-            clean.contains("indeterminate") || clean.contains("equivocal") || clean.contains("borderline") ||
-            clean.contains("impaired") || clean.contains("pre-diabetic") || clean.contains("very high")) {
-            return "H";
-        }
-        
-        return "N";
-    }
 }

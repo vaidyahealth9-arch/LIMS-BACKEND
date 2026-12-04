@@ -36,6 +36,8 @@ public class BillResponse {
     private String notes;
 
     private List<BillServiceRequestDetails> serviceRequests; 
+    private List<BillListResponse.TestItem> testItems;
+    private List<BillPaymentDetails> payments;
 
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
@@ -146,6 +148,12 @@ public class BillResponse {
 
     public List<BillServiceRequestDetails> getServiceRequests() { return serviceRequests; }
     public void setServiceRequests(List<BillServiceRequestDetails> serviceRequests) { this.serviceRequests = serviceRequests; }
+
+    public List<BillListResponse.TestItem> getTestItems() { return testItems; }
+    public void setTestItems(List<BillListResponse.TestItem> testItems) { this.testItems = testItems; }
+
+    public List<BillPaymentDetails> getPayments() { return payments; }
+    public void setPayments(List<BillPaymentDetails> payments) { this.payments = payments; }
 
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }
@@ -265,5 +273,43 @@ public class BillResponse {
                 return new BillServiceRequestDetails(serviceRequestId, serviceRequestLocalValue, status, priority, requestedTests);
             }
         }
+    }
+
+    public static class BillPaymentDetails {
+        private Integer id;
+        private String receiptNumber;
+        private BigDecimal amount;
+        private String paymentMethod;
+        private OffsetDateTime paymentDate;
+        private String notes;
+
+        public BillPaymentDetails() {}
+
+        public BillPaymentDetails(Integer id, String receiptNumber, BigDecimal amount, String paymentMethod, OffsetDateTime paymentDate, String notes) {
+            this.id = id;
+            this.receiptNumber = receiptNumber;
+            this.amount = amount;
+            this.paymentMethod = paymentMethod;
+            this.paymentDate = paymentDate;
+            this.notes = notes;
+        }
+
+        public Integer getId() { return id; }
+        public void setId(Integer id) { this.id = id; }
+
+        public String getReceiptNumber() { return receiptNumber; }
+        public void setReceiptNumber(String receiptNumber) { this.receiptNumber = receiptNumber; }
+
+        public BigDecimal getAmount() { return amount; }
+        public void setAmount(BigDecimal amount) { this.amount = amount; }
+
+        public String getPaymentMethod() { return paymentMethod; }
+        public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+
+        public OffsetDateTime getPaymentDate() { return paymentDate; }
+        public void setPaymentDate(OffsetDateTime paymentDate) { this.paymentDate = paymentDate; }
+
+        public String getNotes() { return notes; }
+        public void setNotes(String notes) { this.notes = notes; }
     }
 }

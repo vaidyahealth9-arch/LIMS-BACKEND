@@ -48,6 +48,13 @@ public class SecurityService {
         return currentUser;
     }
 
+    public Integer getCurrentOrganizationId() {
+        User currentUser = getCurrentUser();
+        return currentUser != null && currentUser.getOrganization() != null
+                ? currentUser.getOrganization().getId()
+                : null;
+    }
+
     public boolean isSuperAdmin() {
         User currentUser = getCurrentUser();
         return currentUser != null && currentUser.getRoles() != null

@@ -1,5 +1,7 @@
 package com.halo.lims.service;
 
+import com.halo.lims.audit.AuditDiffUtil;
+import com.halo.lims.dto.audit.AuditEventRequest;
 import com.halo.lims.dto.billing.*;
 import com.halo.lims.dto.PagedResponse;
 import com.halo.lims.dto.serviceRequest.ServiceRequestResponse;
@@ -47,6 +49,8 @@ public class BillingService {
     private final AesGcmEncryptionUtil aesGcmEncryptionUtil; // For PII decryption
     private final IdentifierGenerationService identifierGenerationService;
     private final BillLineItemRepository billLineItemRepository;
+    private final BillPaymentRepository billPaymentRepository;
+    private final ActivityAuditService activityAuditService;
 
     public BillingService(BillRepository billRepository,
                           EncounterRepository encounterRepository,
@@ -56,7 +60,9 @@ public class BillingService {
                           SecurityService securityService,
                           AesGcmEncryptionUtil aesGcmEncryptionUtil,
                           IdentifierGenerationService identifierGenerationService,
-                          BillLineItemRepository billLineItemRepository) {
+                          BillLineItemRepository billLineItemRepository,
+                          BillPaymentRepository billPaymentRepository,
+                          ActivityAuditService activityAuditService) {
         this.billRepository = billRepository;
         this.encounterRepository = encounterRepository;
         this.serviceRequestRepository = serviceRequestRepository;
@@ -67,6 +73,8 @@ public class BillingService {
         this.aesGcmEncryptionUtil = aesGcmEncryptionUtil;
         this.identifierGenerationService = identifierGenerationService;
         this.billLineItemRepository = billLineItemRepository;
+        this.billPaymentRepository = billPaymentRepository;
+        this.activityAuditService = activityAuditService;
     }
 
     /**
@@ -218,7 +226,7 @@ public class BillingService {
         bill.setStatus(status);
         bill.setPaymentMethod(paymentMethod);
         OffsetDateTime paymentDate = bill.getPaymentDate();
-        if (paymentDate == null && status.equals("PAID")) {
+        if (paymentDate == null && initialPaidAmount.compareTo(BigDecimal.ZERO) > 0) {
             paymentDate = OffsetDateTime.now();
         }
         bill.setPaymentDate(paymentDate);
@@ -232,6 +240,28 @@ public class BillingService {
             }
             billLineItemRepository.saveAll(snapshotLineItems);
         }
+        if (initialPaidAmount.compareTo(BigDecimal.ZERO) > 0) {
+            recordBillPaymentTransaction(savedBill, initialPaidAmount, paymentMethod, paymentDate, request.getNotes());
+        }
+        boolean hasDiscount = savedBill.getDiscountAmount() != null && savedBill.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0;
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(organization.getId())
+                .module("BILLING")
+                .actionCode("BILL_CREATED")
+                .summary("Created invoice " + savedBill.getInvoiceNumber() + " (Net: " + savedBill.getNetAmount() + ")")
+                .severity(hasDiscount ? "SENSITIVE" : "INFO")
+                .entityType("Bill")
+                .entityId(String.valueOf(savedBill.getId()))
+                .entityDisplay(savedBill.getInvoiceNumber())
+                .parentEntityType("Patient")
+                .parentEntityId(String.valueOf(patient.getId()))
+                .metadata(Map.of(
+                        "netAmount", savedBill.getNetAmount(),
+                        "discountAmount", savedBill.getDiscountAmount() != null ? savedBill.getDiscountAmount() : BigDecimal.ZERO,
+                        "paidAmount", savedBill.getPaidAmount(),
+                        "status", savedBill.getStatus()
+                ))
+                .build());
         return mapToBillResponse(savedBill);
     }
 
@@ -264,10 +294,14 @@ public class BillingService {
             throw new IllegalArgumentException("Amount paid exceeds the outstanding amount. Outstanding: " + bill.getDueAmount());
         }
 
+        OffsetDateTime effectivePaymentDate = request.getPaymentDate() != null ? request.getPaymentDate() : OffsetDateTime.now();
+        String oldStatus = bill.getStatus();
+        BigDecimal oldPaidAmount = bill.getPaidAmount();
+        BigDecimal oldDueAmount = bill.getDueAmount();
         bill.setPaidAmount(newPaidAmount);
         bill.setDueAmount(bill.getNetAmount().subtract(newPaidAmount).setScale(2, RoundingMode.HALF_UP));
         bill.setPaymentMethod(request.getPaymentMethod()); // Updates to the last payment method
-        bill.setPaymentDate(request.getPaymentDate() != null ? request.getPaymentDate() : OffsetDateTime.now());
+        bill.setPaymentDate(effectivePaymentDate);
 
         if (bill.getDueAmount().compareTo(BigDecimal.ZERO) == 0) {
             bill.setStatus("PAID");
@@ -276,7 +310,45 @@ public class BillingService {
         }
 
         Bill updatedBill = billRepository.save(bill);
+        recordBillPaymentTransaction(updatedBill, request.getAmountPaid(), request.getPaymentMethod(), effectivePaymentDate, null);
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(updatedBill.getOrganization().getId())
+                .module("BILLING")
+                .actionCode("PAYMENT_RECORDED")
+                .summary("Recorded payment of " + request.getAmountPaid() + " on invoice " + updatedBill.getInvoiceNumber())
+                .severity("INFO")
+                .entityType("Bill")
+                .entityId(String.valueOf(updatedBill.getId()))
+                .entityDisplay(updatedBill.getInvoiceNumber())
+                .parentEntityType("Patient")
+                .parentEntityId(String.valueOf(updatedBill.getPatient().getId()))
+                .changes(AuditDiffUtil.builder()
+                        .field("status", oldStatus, updatedBill.getStatus())
+                        .field("paidAmount", oldPaidAmount, updatedBill.getPaidAmount())
+                        .field("dueAmount", oldDueAmount, updatedBill.getDueAmount())
+                        .build())
+                .metadata(Map.of(
+                        "amountPaid", request.getAmountPaid(),
+                        "paymentMethod", request.getPaymentMethod() != null ? request.getPaymentMethod() : "CASH"
+                ))
+                .build());
         return mapToBillResponse(updatedBill);
+    }
+
+    private void recordBillPaymentTransaction(Bill bill, BigDecimal amount, String paymentMethod, OffsetDateTime paymentDate, String notes) {
+        if (billPaymentRepository == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        long existingCount = billPaymentRepository.countByBillId(bill.getId());
+        BillPayment payment = new BillPayment();
+        payment.setBill(bill);
+        payment.setOrganization(bill.getOrganization());
+        payment.setReceiptNumber(bill.getInvoiceNumber() + "-P" + (existingCount + 1));
+        payment.setAmount(amount.setScale(2, RoundingMode.HALF_UP));
+        payment.setPaymentMethod(paymentMethod != null && !paymentMethod.isBlank() ? paymentMethod : "CASH");
+        payment.setPaymentDate(paymentDate != null ? paymentDate : OffsetDateTime.now());
+        payment.setNotes(notes);
+        billPaymentRepository.save(payment);
     }
 
     @Transactional
@@ -558,25 +630,7 @@ public class BillingService {
                             .filter(item -> item.getServiceRequest().getId().equals(sr.getId()) && item.getTest() != null))
                     .toList();
 
-            Set<Long> completePackageIds = findCompletePackageIds(encounterItems);
-            Set<Long> processedPackageIds = new HashSet<>();
-            List<BillListResponse.TestItem> testItems = new ArrayList<>();
-            for (ServiceRequestItem item : encounterItems) {
-                if (item.getTestPackage() != null && completePackageIds.contains(item.getTestPackage().getId())) {
-                    Long pkgId = item.getTestPackage().getId();
-                    if (processedPackageIds.add(pkgId)) {
-                        BigDecimal pkgPrice = item.getTestPackage().getPrice() != null
-                                ? item.getTestPackage().getPrice()
-                                : BigDecimal.ZERO;
-                        testItems.add(new BillListResponse.TestItem(item.getTestPackage().getPackageName(), pkgPrice));
-                    }
-                } else {
-                    testItems.add(new BillListResponse.TestItem(
-                            item.getTest().getTestName(),
-                            testPriceMap.getOrDefault(item.getTest().getId(), BigDecimal.ZERO)
-                    ));
-                }
-            }
+            List<BillListResponse.TestItem> testItems = buildPackageAwareTestItems(encounterItems, testPriceMap);
 
             List<String> testNames = encounterItems.stream()
                     .map(item -> item.getTest().getTestName())
@@ -648,6 +702,7 @@ public class BillingService {
         response.setNotes(bill.getNotes());
         response.setCreatedAt(bill.getCreatedAt());
         response.setUpdatedAt(bill.getUpdatedAt());
+        response.setPayments(resolveBillPaymentDetails(bill));
 
         // Map covered Service Requests
         List<ServiceRequest> serviceRequests = serviceRequestRepository.findByEncounterIn(Collections.singletonList(bill.getEncounter()));
@@ -687,7 +742,44 @@ public class BillingService {
         }).collect(Collectors.toList());
 
         response.setServiceRequests(srDetails);
+        List<ServiceRequestItem> billableItems = items.stream()
+                .filter(item -> item.getTest() != null)
+                .toList();
+        response.setTestItems(buildPackageAwareTestItems(billableItems, priceMap));
         return response;
+    }
+
+    /**
+     * Collapses complete test packages into single package line items while preserving
+     * individual test tariffs for standalone or partial-package items.
+     */
+    private List<BillListResponse.TestItem> buildPackageAwareTestItems(
+            List<ServiceRequestItem> encounterItems,
+            Map<Integer, BigDecimal> testPriceMap) {
+        Set<Long> completePackageIds = findCompletePackageIds(encounterItems);
+        Set<Long> processedPackageIds = new HashSet<>();
+        List<BillListResponse.TestItem> testItems = new ArrayList<>();
+
+        for (ServiceRequestItem item : encounterItems) {
+            if (item.getTest() == null) {
+                continue;
+            }
+            if (item.getTestPackage() != null && completePackageIds.contains(item.getTestPackage().getId())) {
+                Long pkgId = item.getTestPackage().getId();
+                if (processedPackageIds.add(pkgId)) {
+                    BigDecimal pkgPrice = item.getTestPackage().getPrice() != null
+                            ? item.getTestPackage().getPrice()
+                            : BigDecimal.ZERO;
+                    testItems.add(new BillListResponse.TestItem(item.getTestPackage().getPackageName(), pkgPrice));
+                }
+            } else {
+                testItems.add(new BillListResponse.TestItem(
+                        item.getTest().getTestName(),
+                        testPriceMap.getOrDefault(item.getTest().getId(), BigDecimal.ZERO)
+                ));
+            }
+        }
+        return testItems;
     }
 
     /**
@@ -723,6 +815,49 @@ public class BillingService {
             }
         }
         return completeIds;
+    }
+
+    private List<BillResponse.BillPaymentDetails> resolveBillPaymentDetails(Bill bill) {
+        List<BillResponse.BillPaymentDetails> result = new ArrayList<>();
+        BigDecimal recordedSum = BigDecimal.ZERO;
+
+        if (billPaymentRepository != null && bill.getId() != null) {
+            List<BillPayment> storedPayments = billPaymentRepository.findByBillIdOrderByPaymentDateAscIdAsc(bill.getId());
+            for (BillPayment p : storedPayments) {
+                BigDecimal amt = p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO;
+                recordedSum = recordedSum.add(amt);
+                result.add(new BillResponse.BillPaymentDetails(
+                        p.getId(),
+                        p.getReceiptNumber(),
+                        amt,
+                        p.getPaymentMethod(),
+                        p.getPaymentDate(),
+                        p.getNotes()
+                ));
+            }
+        }
+
+        // Reconcile any prior paid amount recorded before bill_payments tracking existed
+        if (bill.getPaidAmount() != null && bill.getPaidAmount().compareTo(recordedSum) > 0) {
+            BigDecimal priorPaid = bill.getPaidAmount().subtract(recordedSum).setScale(2, RoundingMode.HALF_UP);
+            String priorReceipt = result.isEmpty()
+                    ? bill.getInvoiceNumber() + "-P1"
+                    : bill.getInvoiceNumber() + "-PRIOR";
+            String priorMethod = result.isEmpty() && StringUtils.isNotBlank(bill.getPaymentMethod())
+                    ? bill.getPaymentMethod()
+                    : "PRIOR";
+            OffsetDateTime priorDate = bill.getInvoiceDate() != null ? bill.getInvoiceDate() : bill.getPaymentDate();
+            result.add(0, new BillResponse.BillPaymentDetails(
+                    null,
+                    priorReceipt,
+                    priorPaid,
+                    priorMethod,
+                    priorDate,
+                    "Prior recorded payments"
+            ));
+        }
+
+        return result;
     }
 
     private String resolveReferringDoctorName(Encounter encounter) {

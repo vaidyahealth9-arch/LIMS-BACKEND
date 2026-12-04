@@ -5,6 +5,7 @@ import com.halo.lims.model.ServiceRequestItem;
 import com.halo.lims.model.compositeKeys.ServiceRequestItemId;
 import com.halo.lims.model.Test;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -57,6 +58,23 @@ public interface ServiceRequestItemRepository extends JpaRepository<ServiceReque
      * @return A list of ServiceRequestItem entities.
      */
     List<ServiceRequestItem> findByTest_Id(Integer testId);
+
+    @org.springframework.data.jpa.repository.Query("SELECT sri.test.testName, COUNT(sri) " +
+           "FROM ServiceRequestItem sri " +
+           "JOIN sri.serviceRequest sr " +
+           "WHERE sr.patient.organization.id = :organizationId " +
+           "AND sr.orderDate >= :startDate " +
+           "GROUP BY sri.test.id, sri.test.testName " +
+           "ORDER BY COUNT(sri) DESC")
+    List<Object[]> findTopOrderedTestsByOrganization(@Param("organizationId") Integer organizationId,
+                                                     @Param("startDate") java.time.OffsetDateTime startDate,
+                                                     org.springframework.data.domain.Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Query("SELECT sri.serviceRequest.id, COUNT(sri) " +
+           "FROM ServiceRequestItem sri " +
+           "WHERE sri.serviceRequest.id IN :serviceRequestIds " +
+           "GROUP BY sri.serviceRequest.id")
+    List<Object[]> countItemsByServiceRequestIds(@Param("serviceRequestIds") List<Integer> serviceRequestIds);
 
     /**
      * Finds all ServiceRequestItem links for a given service request ID and status.

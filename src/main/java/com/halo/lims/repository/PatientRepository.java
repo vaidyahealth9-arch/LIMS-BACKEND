@@ -22,6 +22,8 @@ public interface PatientRepository extends JpaRepository<Patient, Integer>, org.
 
     long countByOrganizationIdAndCreatedAtBetween(Integer organizationId, OffsetDateTime start, OffsetDateTime end);
 
+    long countByOrganizationId(Integer organizationId);
+
     @Query("SELECT p FROM Patient p WHERE p.organization = :organization AND (" +
            "LOWER(p.firstName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
            "LOWER(p.lastName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +

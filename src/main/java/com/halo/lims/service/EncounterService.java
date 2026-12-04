@@ -1,6 +1,8 @@
 package com.halo.lims.service;
 
+import com.halo.lims.audit.AuditDiffUtil;
 import com.halo.lims.constant.EncounterStatus;
+import com.halo.lims.dto.audit.AuditEventRequest;
 import com.halo.lims.constant.ServiceRequestStatus;
 import com.halo.lims.dto.PagedResponse;
 import com.halo.lims.dto.encounter.EncounterCreateRequest;
@@ -63,6 +65,7 @@ public class EncounterService {
     private final ReportService reportService;
     private final IdentifierGenerationService identifierGenerationService;
     private final ReferringDoctorRepository referringDoctorRepository;
+    private final ActivityAuditService activityAuditService;
 
     public EncounterService(EncounterRepository encounterRepository,
                             PatientRepository patientRepository,
@@ -75,7 +78,8 @@ public class EncounterService {
                             ReportApprovalService reportApprovalService,
                             ReportService reportService,
                             IdentifierGenerationService identifierGenerationService,
-                            ReferringDoctorRepository referringDoctorRepository) {
+                            ReferringDoctorRepository referringDoctorRepository,
+                            ActivityAuditService activityAuditService) {
         this.encounterRepository = encounterRepository;
         this.patientRepository = patientRepository;
         this.organizationRepository = organizationRepository;
@@ -88,6 +92,7 @@ public class EncounterService {
         this.reportService = reportService;
         this.identifierGenerationService = identifierGenerationService;
         this.referringDoctorRepository = referringDoctorRepository;
+        this.activityAuditService = activityAuditService;
     }
 
     @Transactional
@@ -130,6 +135,18 @@ public class EncounterService {
         }
 
         Encounter savedEncounter = encounterRepository.save(encounter);
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(patientOrgId)
+                .module("CLINICAL")
+                .actionCode("ENCOUNTER_CREATED")
+                .summary("Created encounter " + savedEncounter.getLocalEncounterValue() + " (Status: " + savedEncounter.getStatus() + ")")
+                .severity("INFO")
+                .entityType("Encounter")
+                .entityId(String.valueOf(savedEncounter.getId()))
+                .entityDisplay(savedEncounter.getLocalEncounterValue())
+                .parentEntityType("Patient")
+                .parentEntityId(String.valueOf(patient.getId()))
+                .build());
         return mapToEncounterResponse(savedEncounter);
     }
 
@@ -145,6 +162,7 @@ public class EncounterService {
         }
         // --- End multi-tenancy check ---
 
+        String oldStatus = encounter.getStatus();
         if (request.getEndTime() != null) encounter.setEndTime(request.getEndTime());
 
         if (request.getStatus() != null) {
@@ -156,6 +174,19 @@ public class EncounterService {
         if (request.getEncounterClass() != null) encounter.setEncounterClass(request.getEncounterClass());
 
         Encounter updatedEncounter = encounterRepository.save(encounter);
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(patientOrgId)
+                .module("CLINICAL")
+                .actionCode("ENCOUNTER_UPDATED")
+                .summary("Updated encounter " + updatedEncounter.getLocalEncounterValue())
+                .severity("INFO")
+                .entityType("Encounter")
+                .entityId(String.valueOf(updatedEncounter.getId()))
+                .entityDisplay(updatedEncounter.getLocalEncounterValue())
+                .parentEntityType("Patient")
+                .parentEntityId(String.valueOf(updatedEncounter.getPatient().getId()))
+                .changes(AuditDiffUtil.builder().field("status", oldStatus, updatedEncounter.getStatus()).build())
+                .build());
         return mapToEncounterResponse(updatedEncounter);
     }
 
@@ -170,6 +201,7 @@ public class EncounterService {
             throw new AccessDeniedException("User not authorized to update encounters for patients in organization ID: " + patientOrgId);
         }
 
+        String oldStatus = encounter.getStatus();
         String normalizedStatus = normalizeEncounterStatusCode(newStatus);
         validateEncounterStatusChange(encounter, normalizedStatus);
 
@@ -209,6 +241,19 @@ public class EncounterService {
         }
 
         Encounter saved = encounterRepository.save(encounter);
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(patientOrgId)
+                .module("CLINICAL")
+                .actionCode("ENCOUNTER_STATUS_CHANGED")
+                .summary("Encounter " + saved.getLocalEncounterValue() + " moved to " + saved.getStatus())
+                .severity("INFO")
+                .entityType("Encounter")
+                .entityId(String.valueOf(saved.getId()))
+                .entityDisplay(saved.getLocalEncounterValue())
+                .parentEntityType("Patient")
+                .parentEntityId(String.valueOf(saved.getPatient().getId()))
+                .changes(AuditDiffUtil.builder().field("status", oldStatus, saved.getStatus()).build())
+                .build());
         return mapToEncounterResponse(saved);
     }
 

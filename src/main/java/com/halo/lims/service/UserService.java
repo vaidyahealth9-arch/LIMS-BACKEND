@@ -1,5 +1,7 @@
 package com.halo.lims.service;
 
+import com.halo.lims.audit.AuditDiffUtil;
+import com.halo.lims.dto.audit.AuditEventRequest;
 import com.halo.lims.dto.user.UserCreateRequest;
 import com.halo.lims.dto.user.UserResponse;
 import com.halo.lims.dto.user.UserUpdateRequest;
@@ -10,6 +12,7 @@ import com.halo.lims.repository.OrganizationRepository;
 import com.halo.lims.repository.PractitionerRepository;
 import com.halo.lims.repository.UserRepository;
 import com.halo.lims.security.SecurityService;
+import com.halo.lims.util.CodeGeneratorUtil;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -43,19 +46,22 @@ public class UserService {
     private final SecurityService securityService;
     private final PasswordEncoder passwordEncoder;
     private final ImageService imageService;
+    private final ActivityAuditService activityAuditService;
 
     public UserService(UserRepository userRepository,
                        PractitionerRepository practitionerRepository,
                        OrganizationRepository organizationRepository,
                        SecurityService securityService,
                        PasswordEncoder passwordEncoder,
-                       ImageService imageService) {
+                       ImageService imageService,
+                       ActivityAuditService activityAuditService) {
         this.userRepository = userRepository;
         this.practitionerRepository = practitionerRepository;
         this.organizationRepository = organizationRepository;
         this.securityService = securityService;
         this.passwordEncoder = passwordEncoder;
         this.imageService = imageService;
+        this.activityAuditService = activityAuditService;
     }
 
     private void assertAccessToOrganization(Integer organizationId) {
@@ -149,6 +155,17 @@ public class UserService {
                 .build();
         User savedUser = userRepository.save(user);
 
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(organization.getId())
+                .module("AUTH")
+                .actionCode("USER_CREATED")
+                .summary("Created user " + savedUser.getUsername() + " with roles " + savedUser.getRoles())
+                .severity("SENSITIVE")
+                .entityType("User")
+                .entityId(String.valueOf(savedUser.getId()))
+                .entityDisplay(savedUser.getUsername())
+                .build());
+
         return mapToUserResponse(savedUser);
     }
 
@@ -163,6 +180,10 @@ public class UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found with ID: " + userId));
         assertAccessToUser(user);
+
+        Set<String> oldRoles = user.getRoles() != null ? new LinkedHashSet<>(user.getRoles()) : Set.of();
+        Boolean oldActive = user.getIsActive();
+        boolean passwordChanged = request.getNewPassword() != null && !request.getNewPassword().isEmpty();
 
         // Update User fields
         if (request.getNewPassword() != null && !request.getNewPassword().isEmpty()) {
@@ -219,6 +240,22 @@ public class UserService {
         }
 
         User updatedUser = userRepository.save(user);
+        boolean rolesChanged = !Objects.equals(oldRoles, updatedUser.getRoles());
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(updatedUser.getOrganization().getId())
+                .module("AUTH")
+                .actionCode(rolesChanged ? "USER_ROLE_UPDATED" : passwordChanged ? "PASSWORD_CHANGED" : "USER_UPDATED")
+                .summary("Updated user " + updatedUser.getUsername())
+                .severity((rolesChanged || passwordChanged) ? "CRITICAL" : "SENSITIVE")
+                .entityType("User")
+                .entityId(String.valueOf(updatedUser.getId()))
+                .entityDisplay(updatedUser.getUsername())
+                .changes(AuditDiffUtil.builder()
+                        .field("roles", oldRoles, updatedUser.getRoles())
+                        .field("isActive", oldActive, updatedUser.getIsActive())
+                        .field("password", passwordChanged ? "changed" : null, passwordChanged ? "[UPDATED]" : null)
+                        .build())
+                .build());
         return mapToUserResponse(updatedUser);
     }
 
@@ -233,11 +270,24 @@ public class UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found with ID: " + userId));
         assertAccessToUser(user);
+
         if (!isActive && user.getRoles() != null && user.getRoles().contains("ADMIN")) {
             throw new IllegalArgumentException("Admin users cannot be deactivated.");
         }
+        Boolean oldActive = user.getIsActive();
         user.setIsActive(isActive);
         User updatedUser = userRepository.save(user);
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(updatedUser.getOrganization().getId())
+                .module("AUTH")
+                .actionCode("USER_STATUS_CHANGED")
+                .summary((isActive ? "Activated" : "Deactivated") + " user " + updatedUser.getUsername())
+                .severity("SENSITIVE")
+                .entityType("User")
+                .entityId(String.valueOf(updatedUser.getId()))
+                .entityDisplay(updatedUser.getUsername())
+                .changes(AuditDiffUtil.builder().field("isActive", oldActive, isActive).build())
+                .build());
         return mapToUserResponse(updatedUser);
     }
 
@@ -250,12 +300,25 @@ public class UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found with ID: " + userId));
         assertAccessToUser(user);
+
         if (user.getRoles() != null && user.getRoles().contains("ADMIN")) {
             throw new IllegalArgumentException("Admin users cannot be deleted.");
         }
+        Integer orgId = user.getOrganization().getId();
+        String deletedUsername = user.getUsername();
         try {
             userRepository.deleteById(userId);
             userRepository.flush();
+            activityAuditService.log(AuditEventRequest.builder()
+                    .organizationId(orgId)
+                    .module("AUTH")
+                    .actionCode("USER_DELETED")
+                    .summary("Deleted user " + deletedUsername)
+                    .severity("CRITICAL")
+                    .entityType("User")
+                    .entityId(String.valueOf(userId))
+                    .entityDisplay(deletedUsername)
+                    .build());
         } catch (DataIntegrityViolationException ex) {
             throw new IllegalArgumentException("Cannot delete this user because it is linked to existing records. Please disable login access instead.");
         }
@@ -266,6 +329,7 @@ public class UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found with ID: " + userId));
         assertAccessToUser(user);
+
         return mapToUserResponse(user);
     }
 
@@ -318,7 +382,7 @@ public class UserService {
 
     private String generateUniquePractitionerIdentifier() {
         for (int attempt = 0; attempt < PRACTITIONER_IDENTIFIER_MAX_ATTEMPTS; attempt++) {
-            String candidate = "PRAC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+            String candidate = CodeGeneratorUtil.shortCode("PRAC-");
             if (!practitionerRepository.existsByLocalIdentifierValue(candidate)) {
                 return candidate;
             }

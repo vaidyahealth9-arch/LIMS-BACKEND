@@ -1,5 +1,7 @@
 package com.halo.lims.service;
 
+import com.halo.lims.audit.AuditDiffUtil;
+import com.halo.lims.dto.audit.AuditEventRequest;
 import com.halo.lims.dto.organization.test.OrganizationTestRequest;
 import com.halo.lims.dto.organization.test.OrganizationTestResponse;
 import com.halo.lims.model.Organization;
@@ -35,6 +37,7 @@ public class OrganizationTestService {
     private final OrganizationTestAnalyteMappingRepository organizationTestAnalyteMappingRepository;
     private final TestAnalyteRepository testAnalyteRepository;
     private final SecurityService securityService;
+    private final ActivityAuditService activityAuditService;
 
     public OrganizationTestService(OrganizationTestRepository organizationTestRepository,
                                    OrganizationRepository organizationRepository,
@@ -42,7 +45,8 @@ public class OrganizationTestService {
                                    SpecimenTypeRepository specimenTypeRepository,
                                    OrganizationTestAnalyteMappingRepository organizationTestAnalyteMappingRepository,
                                    TestAnalyteRepository testAnalyteRepository,
-                                   SecurityService securityService) {
+                                   SecurityService securityService,
+                                   ActivityAuditService activityAuditService) {
         this.organizationTestRepository = organizationTestRepository;
         this.organizationRepository = organizationRepository;
         this.testRepository = testRepository;
@@ -50,6 +54,7 @@ public class OrganizationTestService {
         this.organizationTestAnalyteMappingRepository = organizationTestAnalyteMappingRepository;
         this.testAnalyteRepository = testAnalyteRepository;
         this.securityService = securityService;
+        this.activityAuditService = activityAuditService;
     }
 
     /**
@@ -65,6 +70,10 @@ public class OrganizationTestService {
         }
 
         OrganizationTest organizationTest = getOrCreateOrganizationTest(organizationId, request.getTestId());
+        Boolean oldEnabled = organizationTest.getIsEnabled();
+        BigDecimal oldPrice = organizationTest.getPrice();
+        Integer oldSpecimens = organizationTest.getDefaultNumberOfSpecimens();
+
         organizationTest.setIsEnabled(request.getIsEnabled());
         organizationTest.setPrice(request.getPrice());
         organizationTest.setDefaultNumberOfSpecimens(request.getDefaultNumberOfSpecimens());
@@ -78,6 +87,22 @@ public class OrganizationTestService {
         }
 
         OrganizationTest savedOrgTest = organizationTestRepository.save(organizationTest);
+        String testName = savedOrgTest.getTest() != null ? savedOrgTest.getTest().getTestName() : ("Test #" + request.getTestId());
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(organizationId)
+                .module("MASTER_SETTINGS")
+                .actionCode("TEST_CATALOG_UPDATED")
+                .summary("Updated test catalog settings for " + testName)
+                .severity("SENSITIVE")
+                .entityType("OrganizationTest")
+                .entityId(organizationId + ":" + request.getTestId())
+                .entityDisplay(testName)
+                .changes(AuditDiffUtil.builder()
+                        .field("isEnabled", oldEnabled, savedOrgTest.getIsEnabled())
+                        .field("price", oldPrice, savedOrgTest.getPrice())
+                        .field("defaultNumberOfSpecimens", oldSpecimens, savedOrgTest.getDefaultNumberOfSpecimens())
+                        .build())
+                .build());
         return mapToOrganizationTestResponse(savedOrgTest);
     }
 
@@ -138,6 +163,17 @@ public class OrganizationTestService {
 
         organizationTests.forEach(organizationTest -> organizationTest.setPrice(price));
         List<OrganizationTest> saved = organizationTestRepository.saveAll(organizationTests);
+
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(organizationId)
+                .module("MASTER_SETTINGS")
+                .actionCode("TEST_CATALOG_BULK_PRICE_UPDATED")
+                .summary("Bulk updated price to " + price + " for " + saved.size() + " test(s)")
+                .severity("SENSITIVE")
+                .entityType("OrganizationTest")
+                .entityId("BULK_" + organizationId)
+                .metadata(Map.of("testIds", testIds, "price", price))
+                .build());
 
         return mapToOrganizationTestResponses(organizationId, saved);
     }

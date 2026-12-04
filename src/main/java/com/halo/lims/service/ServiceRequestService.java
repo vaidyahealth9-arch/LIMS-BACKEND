@@ -1,6 +1,8 @@
 package com.halo.lims.service;
 
+import com.halo.lims.audit.AuditDiffUtil;
 import com.halo.lims.constant.ServiceRequestStatus;
+import com.halo.lims.dto.audit.AuditEventRequest;
 import com.halo.lims.dto.PagedResponse;
 import com.halo.lims.dto.serviceRequest.ServiceRequestCreateRequest;
 import com.halo.lims.dto.serviceRequest.TestAnalytesResponse;
@@ -13,6 +15,8 @@ import com.halo.lims.dto.serviceRequest.AnalyteDetailResponse;
 import com.halo.lims.model.compositeKeys.OrganizationTestAnalyteId;
 import com.halo.lims.repository.*;
 import com.halo.lims.security.SecurityService;
+import com.halo.lims.util.CodeGeneratorUtil;
+import com.halo.lims.util.DateRangeUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -49,6 +53,7 @@ public class ServiceRequestService {
     private final OrganizationTestAnalyteRepository organizationTestAnalyteRepository;
     private final OrganizationTestAnalyteMappingRepository organizationTestAnalyteMappingRepository;
     private final TestPackageRepository testPackageRepository;
+    private final ActivityAuditService activityAuditService;
 
     public ServiceRequestService(ServiceRequestRepository serviceRequestRepository,
                                  ServiceRequestItemRepository serviceRequestItemRepository,
@@ -58,7 +63,8 @@ public class ServiceRequestService {
                                  TestRepository testRepository,
                                  OrganizationTestRepository organizationTestRepository,
                                  OrganizationTestService organizationTestService, SecurityService securityService, TestAnalyteRepository testAnalyteRepository, ReferenceRangeRepository referenceRangeRepository, SpecimenService specimenService,
-                                 OrganizationAnalyteInterpretationRuleService organizationAnalyteInterpretationRuleService, OrganizationTestAnalyteRepository organizationTestAnalyteRepository, OrganizationTestAnalyteMappingRepository organizationTestAnalyteMappingRepository, TestPackageRepository testPackageRepository) {
+                                 OrganizationAnalyteInterpretationRuleService organizationAnalyteInterpretationRuleService, OrganizationTestAnalyteRepository organizationTestAnalyteRepository, OrganizationTestAnalyteMappingRepository organizationTestAnalyteMappingRepository, TestPackageRepository testPackageRepository,
+                                 ActivityAuditService activityAuditService) {
         this.serviceRequestRepository = serviceRequestRepository;
         this.serviceRequestItemRepository = serviceRequestItemRepository;
         this.patientRepository = patientRepository;
@@ -75,6 +81,7 @@ public class ServiceRequestService {
         this.organizationTestAnalyteRepository = organizationTestAnalyteRepository;
         this.organizationTestAnalyteMappingRepository = organizationTestAnalyteMappingRepository;
         this.testPackageRepository = testPackageRepository;
+        this.activityAuditService = activityAuditService;
     }
 
     @Transactional
@@ -167,6 +174,23 @@ public class ServiceRequestService {
         }
         serviceRequestItemRepository.saveAll(items);
 
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(organizationId)
+                .module("CLINICAL")
+                .actionCode("ORDER_CREATED")
+                .summary("Created order " + savedServiceRequest.getLocalOrderValue() + " with " + items.size() + " test(s)")
+                .severity("INFO")
+                .entityType("ServiceRequest")
+                .entityId(String.valueOf(savedServiceRequest.getId()))
+                .entityDisplay(savedServiceRequest.getLocalOrderValue())
+                .parentEntityType("Patient")
+                .parentEntityId(String.valueOf(patient.getId()))
+                .metadata(Map.of(
+                        "testCount", items.size(),
+                        "priority", savedServiceRequest.getPriority() != null ? savedServiceRequest.getPriority() : "routine"
+                ))
+                .build());
+
         return mapToServiceRequestResponse(savedServiceRequest, testSpecimenBarcodes);
     }
 
@@ -181,6 +205,9 @@ public class ServiceRequestService {
             throw new org.springframework.security.access.AccessDeniedException("User not authorized to update service requests for patients in organization ID: " + organizationId);
         }
         // --- End multi-tenancy check ---
+
+        String oldStatus = serviceRequest.getStatus();
+        String oldPriority = serviceRequest.getPriority();
 
         // Prevent modification if cancelled
         if ("cancelled".equals(serviceRequest.getStatus())) {
@@ -276,6 +303,27 @@ public class ServiceRequestService {
         }
 
         ServiceRequest updatedServiceRequest = serviceRequestRepository.save(serviceRequest);
+
+        boolean cancelled = "cancelled".equalsIgnoreCase(updatedServiceRequest.getStatus())
+                && !"cancelled".equalsIgnoreCase(oldStatus);
+        Map<String, Object> diff = AuditDiffUtil.builder()
+                .field("status", oldStatus, updatedServiceRequest.getStatus())
+                .field("priority", oldPriority, updatedServiceRequest.getPriority())
+                .build();
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(organizationId)
+                .module("CLINICAL")
+                .actionCode(cancelled ? "ORDER_CANCELLED" : "ORDER_UPDATED")
+                .summary((cancelled ? "Cancelled order " : "Updated order ") + updatedServiceRequest.getLocalOrderValue())
+                .severity(cancelled ? "SENSITIVE" : "INFO")
+                .entityType("ServiceRequest")
+                .entityId(String.valueOf(updatedServiceRequest.getId()))
+                .entityDisplay(updatedServiceRequest.getLocalOrderValue())
+                .parentEntityType("Patient")
+                .parentEntityId(String.valueOf(updatedServiceRequest.getPatient().getId()))
+                .changes(diff)
+                .metadata(!testSpecimenBarcodes.isEmpty() ? Map.of("addedTestsCount", testSpecimenBarcodes.size()) : null)
+                .build());
         return mapToServiceRequestResponse(updatedServiceRequest, testSpecimenBarcodes);
     }
 
@@ -359,10 +407,10 @@ public class ServiceRequestService {
 
             // Filter by date range
             if (startDate != null) {
-                predicates.add(cb.greaterThanOrEqualTo(root.get("orderDate"), startDate.atStartOfDay(ZoneOffset.UTC).toOffsetDateTime()));
+                predicates.add(cb.greaterThanOrEqualTo(root.get("orderDate"), DateRangeUtils.toStartOfDayUtc(startDate)));
             }
             if (endDate != null) {
-                predicates.add(cb.lessThan(root.get("orderDate"), endDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime()));
+                predicates.add(cb.lessThanOrEqualTo(root.get("orderDate"), DateRangeUtils.toEndOfDayUtc(endDate)));
             }
 
             return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
@@ -384,7 +432,7 @@ public class ServiceRequestService {
     }
 
     private String generateLocalServiceRequestId() {
-        return "SR-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        return CodeGeneratorUtil.shortCode("SR-");
     }
 
     private ServiceRequestResponse mapToServiceRequestResponse(ServiceRequest serviceRequest, Map<Integer, List<String>> testSpecimenBarcodes) {

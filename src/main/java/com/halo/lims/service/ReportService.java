@@ -1,5 +1,6 @@
 package com.halo.lims.service;
 
+import com.halo.lims.dto.audit.AuditEventRequest;
 import com.halo.lims.dto.report.*;
 import com.halo.lims.dto.report.ReportPdfDeletionResponse;
 import com.halo.lims.model.*;
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -40,6 +42,7 @@ public class ReportService {
     private final ReportCacheService reportCacheService;
     private final ReportStorageService reportStorageService;
     private final IdentifierGenerationService identifierGenerationService;
+    private final ActivityAuditService activityAuditService;
 
     public ReportService(
             ServiceRequestRepository serviceRequestRepository,
@@ -50,7 +53,8 @@ public class ReportService {
             ReportRenderer reportRenderer,
             ReportCacheService reportCacheService,
             ReportStorageService reportStorageService,
-            IdentifierGenerationService identifierGenerationService) {
+            IdentifierGenerationService identifierGenerationService,
+            ActivityAuditService activityAuditService) {
         this.serviceRequestRepository = serviceRequestRepository;
         this.diagnosticReportRepository = diagnosticReportRepository;
         this.observationRepository = observationRepository;
@@ -60,6 +64,7 @@ public class ReportService {
         this.reportCacheService = reportCacheService;
         this.reportStorageService = reportStorageService;
         this.identifierGenerationService = identifierGenerationService;
+        this.activityAuditService = activityAuditService;
     }
 
     // -------------------------------------------------------------------------
@@ -130,7 +135,9 @@ public class ReportService {
         // If fresh and not forced, attempt to serve from storage
         if (isFresh) {
             try {
-                return reportStorageService.downloadFile(report.getReportGcsUrl());
+                byte[] cached = reportStorageService.downloadFile(report.getReportGcsUrl());
+                recordReportExport(serviceRequest, report, normalizedReportType, withHeader, true);
+                return cached;
             } catch (Exception e) {
                 log.warn("Failed to download cached report for SR {}, regenerating...", serviceRequestId, e);
             }
@@ -139,6 +146,7 @@ public class ReportService {
         // Otherwise, generate, upload and persist
         byte[] pdf = buildUnifiedPdfReport(serviceRequestId, withHeader, normalizedReportType);
         if (!withHeader) {
+            recordReportExport(serviceRequest, report, normalizedReportType, false, false);
             return pdf;
         }
         
@@ -173,7 +181,34 @@ public class ReportService {
             );
         }
 
+        recordReportExport(serviceRequest, report, normalizedReportType, true, false);
         return pdf;
+    }
+
+    private void recordReportExport(ServiceRequest sr, DiagnosticReport report, String reportType, boolean withHeader, boolean cached) {
+        if (sr == null || sr.getPatient() == null || sr.getPatient().getOrganization() == null) {
+            return;
+        }
+        String entityType = report != null ? "DiagnosticReport" : "ServiceRequest";
+        String entityId = report != null ? String.valueOf(report.getId()) : String.valueOf(sr.getId());
+        String display = report != null && report.getLocalReportValue() != null ? report.getLocalReportValue() : sr.getLocalOrderValue();
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(sr.getPatient().getOrganization().getId())
+                .module("REPORT")
+                .actionCode("REPORT_EXPORTED")
+                .summary("Exported " + reportType + " PDF report for order " + sr.getLocalOrderValue())
+                .severity("SENSITIVE")
+                .entityType(entityType)
+                .entityId(entityId)
+                .entityDisplay(display)
+                .parentEntityType("ServiceRequest")
+                .parentEntityId(String.valueOf(sr.getId()))
+                .metadata(Map.of(
+                        "reportType", reportType,
+                        "withHeader", withHeader,
+                        "cached", cached
+                ))
+                .build());
     }
 
     @Transactional
@@ -208,6 +243,22 @@ public class ReportService {
         reportStorageService.deleteFile(storedReference);
         diagnosticReport.setReportGcsUrl(null);
         diagnosticReportRepository.save(diagnosticReport);
+
+        ServiceRequest sr = diagnosticReport.getServiceRequest();
+        if (sr != null && sr.getPatient() != null && sr.getPatient().getOrganization() != null) {
+            activityAuditService.log(AuditEventRequest.builder()
+                    .organizationId(sr.getPatient().getOrganization().getId())
+                    .module("REPORT")
+                    .actionCode("REPORT_PDF_DELETED")
+                    .summary("Deleted cached PDF report for order " + sr.getLocalOrderValue())
+                    .severity("SENSITIVE")
+                    .entityType("DiagnosticReport")
+                    .entityId(String.valueOf(diagnosticReport.getId()))
+                    .entityDisplay(diagnosticReport.getLocalReportValue())
+                    .parentEntityType("ServiceRequest")
+                    .parentEntityId(String.valueOf(sr.getId()))
+                    .build());
+        }
 
         return new ReportPdfDeletionResponse(
                 serviceRequestId,

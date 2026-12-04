@@ -2,6 +2,7 @@ package com.halo.lims.controller;
 
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.halo.lims.dto.observation.ObservationBatchSaveRequest;
 import com.halo.lims.dto.observation.ObservationCreateRequest;
 import com.halo.lims.dto.observation.ObservationResponse;
 import com.halo.lims.dto.observation.ObservationUpdateRequest;
@@ -73,6 +74,19 @@ public class ObservationController {
         Integer performerId = customUserDetailsService.getPractitionerIdFromUserDetails(userDetails); // Implement this helper
         ObservationResponse response = observationService.updateObservation(id, request, performerId);
         return new ResponseEntity<>(response, HttpStatus.OK);
+    }
+
+    /**
+     * Technician creates or updates multiple observations for a ServiceRequest in one atomic save,
+     * recording a single consolidated activity log entry.
+     */
+    @PostMapping("/batch")
+    @PreAuthorize("hasAnyRole('TECHNICIAN', 'ADMIN') and @securityService.canAccessServiceRequest(#request.serviceRequestId)")
+    public ResponseEntity<List<ObservationResponse>> saveObservationsBatch(
+            @Valid @RequestBody ObservationBatchSaveRequest request,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        Integer performerId = customUserDetailsService.getPractitionerIdFromUserDetails(userDetails);
+        return ResponseEntity.ok(observationService.saveObservationsBatch(request, performerId));
     }
 
     /**
