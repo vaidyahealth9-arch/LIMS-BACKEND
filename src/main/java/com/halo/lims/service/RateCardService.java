@@ -1,5 +1,7 @@
 package com.halo.lims.service;
 
+import com.halo.lims.audit.AuditDiffUtil;
+import com.halo.lims.dto.audit.AuditEventRequest;
 import com.halo.lims.model.Organization;
 import com.halo.lims.model.RateCard;
 import com.halo.lims.repository.OrganizationRepository;
@@ -19,13 +21,16 @@ public class RateCardService {
     private final RateCardRepository rateCardRepository;
     private final OrganizationRepository organizationRepository;
     private final SecurityService securityService;
+    private final ActivityAuditService activityAuditService;
 
     public RateCardService(RateCardRepository rateCardRepository,
                            OrganizationRepository organizationRepository,
-                           SecurityService securityService) {
+                           SecurityService securityService,
+                           ActivityAuditService activityAuditService) {
         this.rateCardRepository = rateCardRepository;
         this.organizationRepository = organizationRepository;
         this.securityService = securityService;
+        this.activityAuditService = activityAuditService;
     }
 
     @Transactional(readOnly = true)
@@ -52,7 +57,18 @@ public class RateCardService {
                         : BigDecimal.ZERO)
                 .isActive(payload.get("isActive") == null || Boolean.parseBoolean(String.valueOf(payload.get("isActive"))))
                 .build();
-        return rateCardRepository.save(card);
+        RateCard saved = rateCardRepository.save(card);
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(organizationId)
+                .module("MASTER_SETTINGS")
+                .actionCode("RATE_CARD_CREATED")
+                .summary("Created rate card " + saved.getCardName())
+                .severity("SENSITIVE")
+                .entityType("RateCard")
+                .entityId(String.valueOf(saved.getId()))
+                .entityDisplay(saved.getCardName())
+                .build());
+        return saved;
     }
 
     @Transactional
@@ -62,6 +78,10 @@ public class RateCardService {
         if (!securityService.isUserInOrganization(card.getOrganization().getId())) {
             throw new AccessDeniedException("Not authorized to update rate card " + id);
         }
+        String oldName = card.getCardName();
+        String oldType = card.getCardType();
+        BigDecimal oldDiscount = card.getDiscountPercentage();
+        Boolean oldActive = card.getIsActive();
         if (payload.containsKey("cardName")) card.setCardName(String.valueOf(payload.get("cardName")));
         if (payload.containsKey("cardType")) card.setCardType(String.valueOf(payload.get("cardType")));
         if (payload.containsKey("discountPercentage") && payload.get("discountPercentage") != null) {
@@ -70,7 +90,24 @@ public class RateCardService {
         if (payload.containsKey("isActive") && payload.get("isActive") != null) {
             card.setIsActive(Boolean.parseBoolean(String.valueOf(payload.get("isActive"))));
         }
-        return rateCardRepository.save(card);
+        RateCard saved = rateCardRepository.save(card);
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(saved.getOrganization().getId())
+                .module("MASTER_SETTINGS")
+                .actionCode("RATE_CARD_UPDATED")
+                .summary("Updated rate card " + saved.getCardName())
+                .severity("SENSITIVE")
+                .entityType("RateCard")
+                .entityId(String.valueOf(saved.getId()))
+                .entityDisplay(saved.getCardName())
+                .changes(AuditDiffUtil.builder()
+                        .field("cardName", oldName, saved.getCardName())
+                        .field("cardType", oldType, saved.getCardType())
+                        .field("discountPercentage", oldDiscount, saved.getDiscountPercentage())
+                        .field("isActive", oldActive, saved.getIsActive())
+                        .build())
+                .build());
+        return saved;
     }
 
     @Transactional
@@ -80,6 +117,18 @@ public class RateCardService {
         if (!securityService.isUserInOrganization(card.getOrganization().getId())) {
             throw new AccessDeniedException("Not authorized to delete rate card " + id);
         }
+        Integer orgId = card.getOrganization().getId();
+        String cardName = card.getCardName();
         rateCardRepository.delete(card);
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(orgId)
+                .module("MASTER_SETTINGS")
+                .actionCode("RATE_CARD_DELETED")
+                .summary("Deleted rate card " + cardName)
+                .severity("CRITICAL")
+                .entityType("RateCard")
+                .entityId(String.valueOf(id))
+                .entityDisplay(cardName)
+                .build());
     }
 }

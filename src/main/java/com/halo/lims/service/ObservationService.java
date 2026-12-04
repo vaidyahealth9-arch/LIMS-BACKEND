@@ -1,11 +1,16 @@
 package com.halo.lims.service;
 
+import com.halo.lims.audit.AuditDiffUtil;
 import com.halo.lims.constant.EncounterStatus;
+import com.halo.lims.dto.audit.AuditEventRequest;
+import com.halo.lims.dto.observation.ObservationBatchItemRequest;
+import com.halo.lims.dto.observation.ObservationBatchSaveRequest;
 import com.halo.lims.dto.observation.ObservationCreateRequest;
 import com.halo.lims.dto.observation.ObservationResponse;
 import com.halo.lims.dto.observation.ObservationUpdateRequest;
 import com.halo.lims.model.*;
 import com.halo.lims.repository.*;
+import com.halo.lims.util.ClinicalRangeEvaluator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,6 +37,7 @@ public class ObservationService {
     private final ReportApprovalService reportApprovalService;
     private final ReferenceRangeMatcher referenceRangeMatcher;
     private final ClinicalInterpretationEvaluator clinicalInterpretationEvaluator;
+    private final ActivityAuditService activityAuditService;
 
     @Transactional
     public ObservationResponse createObservation(ObservationCreateRequest request, Integer performerId) {
@@ -75,6 +81,22 @@ public class ObservationService {
         applyClinicalInterpretationComment(obs);
 
         Observation saved = observationRepository.save(obs);
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(sr.getPatient().getOrganization().getId())
+                .module("CLINICAL")
+                .actionCode("RESULT_ENTERED")
+                .summary("Entered result for " + analyte.getAnalyteName() + " on order " + sr.getLocalOrderValue())
+                .severity("INFO")
+                .entityType("Observation")
+                .entityId(String.valueOf(saved.getId()))
+                .entityDisplay(analyte.getAnalyteName())
+                .parentEntityType("ServiceRequest")
+                .parentEntityId(String.valueOf(sr.getId()))
+                .metadata(Map.of(
+                        "value", saved.getValueNumeric() != null ? saved.getValueNumeric() : String.valueOf(saved.getValueString()),
+                        "unit", saved.getUnit() != null && saved.getUnit().getName() != null ? saved.getUnit().getName() : ""
+                ))
+                .build());
         return mapToResponse(saved);
     }
 
@@ -88,6 +110,11 @@ public class ObservationService {
         if ("final".equals(obs.getStatus())) {
             throw new IllegalStateException("Cannot update finalized observation");
         }
+
+        Object oldNumeric = obs.getValueNumeric();
+        String oldString = obs.getValueString();
+        String oldInterpretation = obs.getInterpretationCode();
+        String oldComments = obs.getComments();
 
         obs.setValueNumeric(request.getValueNumeric());
         obs.setValueString(request.getValueString());
@@ -104,7 +131,166 @@ public class ObservationService {
         applyClinicalInterpretationComment(obs);
 
         Observation saved = observationRepository.save(obs);
+        ServiceRequest sr = saved.getServiceRequest();
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(sr.getPatient().getOrganization().getId())
+                .module("CLINICAL")
+                .actionCode("RESULT_UPDATED")
+                .summary("Updated result for " + saved.getAnalyte().getAnalyteName() + " on order " + sr.getLocalOrderValue())
+                .severity("SENSITIVE")
+                .entityType("Observation")
+                .entityId(String.valueOf(saved.getId()))
+                .entityDisplay(saved.getAnalyte().getAnalyteName())
+                .parentEntityType("ServiceRequest")
+                .parentEntityId(String.valueOf(sr.getId()))
+                .changes(AuditDiffUtil.builder()
+                        .field("valueNumeric", oldNumeric, saved.getValueNumeric())
+                        .field("valueString", oldString, saved.getValueString())
+                        .field("interpretationCode", oldInterpretation, saved.getInterpretationCode())
+                        .field("comments", oldComments, saved.getComments())
+                        .build())
+                .build());
         return mapToResponse(saved);
+    }
+
+    /**
+     * Creates or updates multiple observations for a ServiceRequest in one transaction
+     * and records a single consolidated activity_log entry containing only added/changed analytes.
+     */
+    @Transactional
+    public List<ObservationResponse> saveObservationsBatch(ObservationBatchSaveRequest request, Integer performerId) {
+        ServiceRequest sr = serviceRequestRepository.findById(request.getServiceRequestId())
+                .orElseThrow(() -> new IllegalArgumentException("Service Request not found"));
+
+        Practitioner performer = practitionerRepository.findById(performerId)
+                .orElseThrow(() -> new IllegalArgumentException("Performer not found"));
+
+        List<Observation> savedList = new ArrayList<>();
+        AuditDiffUtil.Builder diffBuilder = AuditDiffUtil.builder();
+        int enteredCount = 0;
+        int updatedCount = 0;
+
+        for (ObservationBatchItemRequest item : request.getItems()) {
+            if (item.getObservationId() != null) {
+                Observation obs = observationRepository.findById(item.getObservationId())
+                        .orElseThrow(() -> new IllegalArgumentException("Observation not found: " + item.getObservationId()));
+                if (!sr.getId().equals(obs.getServiceRequest().getId())) {
+                    throw new IllegalArgumentException("Observation does not belong to service request " + sr.getId());
+                }
+                if ("final".equalsIgnoreCase(obs.getStatus())) {
+                    throw new IllegalStateException("Cannot update finalized observation: " + obs.getAnalyte().getAnalyteName());
+                }
+
+                String beforeDisplay = formatObservationDisplayValue(obs.getValueNumeric(), obs.getValueString(), obs.getValueCode(), obs.getUnit());
+                String beforeComments = obs.getComments();
+
+                obs.setValueNumeric(item.getValueNumeric());
+                obs.setValueString(item.getValueString());
+                obs.setValueCode(item.getValueCode());
+                obs.setValueCodeSystem(item.getValueCodeSystem());
+                obs.setComments(item.getComments());
+                obs.setInterpretationCode(item.getInterpretationCode());
+                if (item.getEffectiveDateTime() != null) {
+                    obs.setEffectiveDateTime(item.getEffectiveDateTime());
+                }
+
+                applyReferenceRangeInterpretation(obs);
+                applyCriticalThresholds(obs);
+                applyClinicalInterpretationComment(obs);
+
+                Observation saved = observationRepository.save(obs);
+                savedList.add(saved);
+
+                String afterDisplay = formatObservationDisplayValue(saved.getValueNumeric(), saved.getValueString(), saved.getValueCode(), saved.getUnit());
+                String prevNote = beforeComments != null ? beforeComments.trim() : "";
+                String nextNote = saved.getComments() != null ? saved.getComments().trim() : "";
+                boolean valueChanged = !Objects.equals(beforeDisplay, afterDisplay);
+                boolean commentChanged = !Objects.equals(prevNote, nextNote);
+                if (valueChanged || commentChanged) {
+                    updatedCount++;
+                    String analyteName = saved.getAnalyte().getAnalyteName();
+                    if (valueChanged) {
+                        diffBuilder.field(analyteName, beforeDisplay, afterDisplay);
+                    }
+                    if (commentChanged) {
+                        diffBuilder.field(
+                                analyteName + " (Notes)",
+                                prevNote.isEmpty() ? null : prevNote,
+                                nextNote.isEmpty() ? null : nextNote
+                        );
+                    }
+                }
+            } else {
+                TestAnalyte analyte = testAnalyteRepository.findById(item.getAnalyteId())
+                        .orElseThrow(() -> new IllegalArgumentException("Analyte not found: " + item.getAnalyteId()));
+                Specimen specimen = item.getSpecimenId() != null
+                        ? specimenRepository.findById(item.getSpecimenId()).orElse(null)
+                        : null;
+
+                Observation obs = Observation.builder()
+                        .serviceRequest(sr)
+                        .patient(sr.getPatient())
+                        .analyte(analyte)
+                        .specimen(specimen)
+                        .performer(performer)
+                        .status("preliminary")
+                        .valueNumeric(item.getValueNumeric())
+                        .valueString(item.getValueString())
+                        .valueCode(item.getValueCode())
+                        .valueCodeSystem(item.getValueCodeSystem())
+                        .comments(item.getComments())
+                        .effectiveDateTime(item.getEffectiveDateTime() != null ? item.getEffectiveDateTime() : OffsetDateTime.now())
+                        .issuedDateTime(OffsetDateTime.now())
+                        .localObservationSystem("LIMS")
+                        .localObservationValue(UUID.randomUUID().toString())
+                        .unit(analyte.getUnit())
+                        .build();
+
+                applyReferenceRangeInterpretation(obs);
+                applyCriticalThresholds(obs);
+                applyClinicalInterpretationComment(obs);
+
+                Observation saved = observationRepository.save(obs);
+                savedList.add(saved);
+                enteredCount++;
+                String afterDisplay = formatObservationDisplayValue(saved.getValueNumeric(), saved.getValueString(), saved.getValueCode(), saved.getUnit());
+                diffBuilder.field(analyte.getAnalyteName(), null, afterDisplay);
+                if (saved.getComments() != null && !saved.getComments().isBlank()) {
+                    diffBuilder.field(analyte.getAnalyteName() + " (Notes)", null, saved.getComments().trim());
+                }
+            }
+        }
+
+        int totalChanged = enteredCount + updatedCount;
+        if (totalChanged > 0) {
+            String actionCode = (updatedCount > 0 && enteredCount == 0) ? "RESULTS_UPDATED" : "RESULTS_SAVED";
+            String severity = updatedCount > 0 ? "SENSITIVE" : "INFO";
+            activityAuditService.log(AuditEventRequest.builder()
+                    .organizationId(sr.getPatient().getOrganization().getId())
+                    .module("CLINICAL")
+                    .actionCode(actionCode)
+                    .summary("Saved " + totalChanged + " result(s) on order " + sr.getLocalOrderValue()
+                            + " (" + enteredCount + " entered, " + updatedCount + " updated)")
+                    .severity(severity)
+                    .entityType("ServiceRequest")
+                    .entityId(String.valueOf(sr.getId()))
+                    .entityDisplay(sr.getLocalOrderValue())
+                    .parentEntityType("Patient")
+                    .parentEntityId(String.valueOf(sr.getPatient().getId()))
+                    .changes(diffBuilder.build())
+                    .build());
+        }
+
+        return savedList.stream().map(this::mapToResponse).collect(Collectors.toList());
+    }
+
+    private String formatObservationDisplayValue(java.math.BigDecimal numeric, String strVal, String codeVal, Unit unit) {
+        String base = numeric != null
+                ? numeric.stripTrailingZeros().toPlainString()
+                : (strVal != null && !strVal.isBlank() ? strVal : (codeVal != null ? codeVal : ""));
+        if (base.isBlank()) return "—";
+        String unitName = unit != null ? unit.getName() : null;
+        return (unitName != null && !unitName.isBlank()) ? base + " " + unitName : base;
     }
 
     @Transactional
@@ -121,6 +307,22 @@ public class ObservationService {
         }
 
         List<Observation> saved = observationRepository.saveAll(observations);
+
+        saved.stream()
+                .collect(Collectors.groupingBy(Observation::getServiceRequest))
+                .forEach((sr, srObs) -> activityAuditService.log(AuditEventRequest.builder()
+                        .organizationId(sr.getPatient().getOrganization().getId())
+                        .module("CLINICAL")
+                        .actionCode("RESULTS_SENT_FOR_VERIFICATION")
+                        .summary("Sent " + srObs.size() + " result(s) for verification on order " + sr.getLocalOrderValue())
+                        .severity("INFO")
+                        .entityType("ServiceRequest")
+                        .entityId(String.valueOf(sr.getId()))
+                        .entityDisplay(sr.getLocalOrderValue())
+                        .parentEntityType("Patient")
+                        .parentEntityId(String.valueOf(sr.getPatient().getId()))
+                        .metadata(Map.of("observationCount", srObs.size()))
+                        .build()));
 
         // Promote encounter to PENDING_VERIFICATION if it's currently IN_PROGRESS or ARRIVED
         observations.stream()
@@ -156,6 +358,25 @@ public class ObservationService {
         }
 
         List<Observation> saved = observationRepository.saveAll(observations);
+
+        saved.stream()
+                .collect(Collectors.groupingBy(Observation::getServiceRequest))
+                .forEach((sr, srObs) -> activityAuditService.log(AuditEventRequest.builder()
+                        .organizationId(sr.getPatient().getOrganization().getId())
+                        .module("REPORT")
+                        .actionCode("REPORT_VERIFIED")
+                        .summary("Verified " + srObs.size() + " result(s) on order " + sr.getLocalOrderValue())
+                        .severity("SENSITIVE")
+                        .entityType("ServiceRequest")
+                        .entityId(String.valueOf(sr.getId()))
+                        .entityDisplay(sr.getLocalOrderValue())
+                        .parentEntityType("Patient")
+                        .parentEntityId(String.valueOf(sr.getPatient().getId()))
+                        .metadata(Map.of(
+                                "observationCount", srObs.size(),
+                                "pathologistId", pathologistId
+                        ))
+                        .build()));
 
         // Check if all observations for the associated encounters are finalized
         observations.stream()
@@ -405,8 +626,8 @@ public class ObservationService {
                 List<String> filteredParts = new ArrayList<>();
                 boolean hasSpecificParts = false;
                 for (String part : parts) {
-                    boolean genderMatch = matchesGender(part, gender);
-                    boolean ageMatch = matchesAge(part, ageYears);
+                    boolean genderMatch = ClinicalRangeEvaluator.matchesGenderText(part, gender);
+                    boolean ageMatch = ClinicalRangeEvaluator.matchesAgeYears(part, ageYears);
                     
                     String partLower = part.toLowerCase();
                     boolean isSpecific = partLower.matches(".*\\b(male|males|men|man|female|females|women|woman|yr|year|age)\\b.*");
@@ -478,7 +699,7 @@ public class ObservationService {
                 for (ConditionLabel cl : condLabels) {
                     String cond = cl.conditionText.trim();
                     String label = cl.label.trim();
-                    String code = mapLabelToInterpretationCode(label);
+                    String code = ClinicalRangeEvaluator.mapLabelToInterpretationCode(label);
                     
                     Double lowLimit = null;
                     Double highLimit = null;
@@ -591,78 +812,6 @@ public class ObservationService {
                 obs.setInterpretationCode("N");
             }
         }
-    }
-
-    private boolean matchesGender(String text, String patientGender) {
-        if (patientGender == null) return true;
-        String clean = text.toLowerCase();
-        boolean mentionsMale = clean.matches(".*\\b(male|males|men|man)\\b.*");
-        boolean mentionsFemale = clean.matches(".*\\b(female|females|women|woman)\\b.*");
-        
-        if ("male".equalsIgnoreCase(patientGender)) {
-            if (mentionsFemale && !mentionsMale) {
-                return false;
-            }
-            if (mentionsMale && !mentionsFemale) {
-                return true;
-            }
-        } else if ("female".equalsIgnoreCase(patientGender)) {
-            if (mentionsMale && !mentionsFemale) {
-                return false;
-            }
-            if (mentionsFemale && !mentionsMale) {
-                return true;
-            }
-        }
-        return true;
-    }
-
-    private boolean matchesAge(String text, int ageYears) {
-        if (ageYears < 0) return true;
-        String clean = text.toLowerCase();
-        
-        java.util.regex.Matcher mUnder = java.util.regex.Pattern.compile("(?:<|≤|<=|under|less\\s+than)\\s*([0-9]+)\\s*(?:yr|year|yr|age)").matcher(clean);
-        if (mUnder.find()) {
-            int limit = Integer.parseInt(mUnder.group(1));
-            return ageYears < limit;
-        }
-        
-        java.util.regex.Matcher mOver = java.util.regex.Pattern.compile("(?:>|≥|>=|over|above|greater\\s+than)\\s*([0-9]+)\\s*(?:yr|year|yr|age)").matcher(clean);
-        if (mOver.find()) {
-            int limit = Integer.parseInt(mOver.group(1));
-            return ageYears > limit;
-        }
-        
-        return true;
-    }
-
-    private String mapLabelToInterpretationCode(String label) {
-        if (label == null) return "N";
-        String clean = label.trim().toLowerCase();
-        
-        if (clean.contains("normal") || clean.contains("negative") || clean.contains("absent") ||
-            clean.contains("non-reactive") || clean.contains("non reactive") || clean.contains("nil") ||
-            clean.contains("sufficiency") || clean.contains("sufficient") || clean.contains("desirable") ||
-            clean.contains("optimal") || clean.contains("non-diabetic") || clean.contains("non-smokers") ||
-            clean.contains("control") || clean.contains("clear")) {
-            return "N";
-        }
-        
-        if (clean.contains("deficiency") || clean.contains("insufficiency") || clean.contains("low") ||
-            clean.contains("decreased") || clean.contains("below")) {
-            return "L";
-        }
-        
-        if (clean.contains("positive") || clean.contains("reactive") || clean.contains("present") ||
-            clean.contains("abnormal") || clean.contains("toxicity") || clean.contains("high") ||
-            clean.contains("significant") || clean.contains("diabetic") || clean.contains("diabetes") ||
-            clean.contains("smokers") || clean.contains("elevated") || clean.contains("above") ||
-            clean.contains("indeterminate") || clean.contains("equivocal") || clean.contains("borderline") ||
-            clean.contains("impaired") || clean.contains("pre-diabetic") || clean.contains("very high")) {
-            return "H";
-        }
-        
-        return "N";
     }
 
     private ObservationResponse mapToResponse(Observation obs) {

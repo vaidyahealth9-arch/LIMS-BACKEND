@@ -5,6 +5,7 @@ import com.halo.lims.dto.report.ReportApprovalStatusResponse;
 import com.halo.lims.dto.report.ReportPdfDeletionResponse;
 import com.halo.lims.service.HashidService;
 import com.halo.lims.service.ReportService;
+import com.halo.lims.util.PdfResponseHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -124,17 +125,7 @@ public class ReportController {
                 pdf = reportService.renderReportPdf(report);
             }
             String filename = reportService.resolvePdfFileName(serviceRequestId, reportType);
-
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_PDF);
-            headers.set(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"");
-            headers.setCacheControl(CacheControl.noStore().mustRevalidate().cachePrivate());
-            headers.setPragma("no-cache");
-            headers.setExpires(0);
-
-            return ResponseEntity.ok()
-                    .headers(headers)
-                    .body(pdf);
+            return PdfResponseHelper.inlinePdf(pdf, filename);
         } catch (Exception e) {
             log.error("Error generating PDF report for service request ID: {} with header: {}", serviceRequestId, withHeader, e);
             throw e; // Re-throw for global exception handler
@@ -150,17 +141,7 @@ public class ReportController {
     ) {
         byte[] pdf = reportService.getStoredOrGeneratedPdfReportByLocalReportValue(localReportValue, withHeader, reportType);
         String filename = reportService.resolvePdfFileNameByLocalReportValue(localReportValue, reportType);
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_PDF);
-        headers.set(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"");
-        headers.setCacheControl(CacheControl.noStore().mustRevalidate().cachePrivate());
-        headers.setPragma("no-cache");
-        headers.setExpires(0);
-
-        return ResponseEntity.ok()
-                .headers(headers)
-                .body(pdf);
+        return PdfResponseHelper.inlinePdf(pdf, filename);
     }
 
     @DeleteMapping("/pdf/{serviceRequestId:[0-9]+}")
