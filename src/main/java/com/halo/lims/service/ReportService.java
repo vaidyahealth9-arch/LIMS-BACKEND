@@ -10,7 +10,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -451,15 +453,20 @@ public class ReportService {
         String patientName = patient != null
                 ? ((safe(patient.getFirstName()) + " " + safe(patient.getLastName())).trim())
                 : "patient";
-        String registrationId = patient != null && patient.getLocalMrnValue() != null && !patient.getLocalMrnValue().isBlank()
-                ? patient.getLocalMrnValue()
-                : "reg" + serviceRequestId;
+        String orderValue = serviceRequest.getLocalOrderValue() != null && !serviceRequest.getLocalOrderValue().isBlank()
+                ? serviceRequest.getLocalOrderValue()
+                : "ORD" + serviceRequestId;
+        String orderDate = (serviceRequest.getCreatedAt() != null
+                ? serviceRequest.getCreatedAt().toLocalDate()
+                : LocalDate.now()).format(DateTimeFormatter.ISO_LOCAL_DATE);
 
         return sanitizeFileNamePart(orgName)
                 + "_"
                 + sanitizeFileNamePart(patientName)
                 + "_"
-                + sanitizeFileNamePart(registrationId)
+                + sanitizeFileNamePart(orderValue)
+                + "_"
+                + orderDate
                 + "_"
                 + normalizedType;
     }

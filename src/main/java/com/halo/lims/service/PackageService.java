@@ -76,6 +76,7 @@ public class PackageService {
                 .fastingRequired(Boolean.TRUE.equals(request.getFastingRequired()))
                 .tatHours(request.getTatHours() != null ? request.getTatHours() : 24)
                 .isActive(request.getIsActive() != null ? request.getIsActive() : true)
+                .highlightColor(normalizeHighlightColor(request.getHighlightColor()))
                 .tests(tests)
                 .build();
 
@@ -98,6 +99,9 @@ public class PackageService {
         if (request.getFastingRequired() != null) pkg.setFastingRequired(request.getFastingRequired());
         if (request.getTatHours() != null) pkg.setTatHours(request.getTatHours());
         if (request.getIsActive() != null) pkg.setIsActive(request.getIsActive());
+        if (request.getHighlightColor() != null) {
+            pkg.setHighlightColor(normalizeHighlightColor(request.getHighlightColor()));
+        }
 
         if (request.getTestIds() != null) {
             List<Test> tests = testRepository.findAllById(request.getTestIds());
@@ -143,9 +147,24 @@ public class PackageService {
                 .fastingRequired(pkg.getFastingRequired())
                 .tatHours(pkg.getTatHours())
                 .isActive(pkg.getIsActive())
+                .highlightColor(pkg.getHighlightColor())
                 .tests(testSummaries)
                 .createdAt(pkg.getCreatedAt())
                 .updatedAt(pkg.getUpdatedAt())
                 .build();
+    }
+
+    private String normalizeHighlightColor(String rawColor) {
+        if (rawColor == null) {
+            return null;
+        }
+        String trimmed = rawColor.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (!trimmed.matches("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")) {
+            throw new IllegalArgumentException("Highlight color must be a valid hex color (e.g. #0D9488).");
+        }
+        return trimmed.toUpperCase();
     }
 }

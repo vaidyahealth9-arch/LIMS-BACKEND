@@ -8,6 +8,7 @@ import com.halo.lims.dto.PagedResponse;
 import com.halo.lims.dto.encounter.EncounterCreateRequest;
 import com.halo.lims.dto.encounter.EncounterDetailResponse;
 import com.halo.lims.dto.encounter.EncounterListResponse;
+import com.halo.lims.dto.encounter.EncounterReferringDoctorUpdateRequest;
 import com.halo.lims.dto.encounter.EncounterResponse;
 import com.halo.lims.dto.encounter.EncounterUpdateRequest;
 import com.halo.lims.security.SecurityService;
@@ -126,7 +127,8 @@ public class EncounterService {
         encounter.setServiceProvider(serviceProvider);
         encounter.setLocalEncounterSystem("http://com.lims/encounter-id");
         encounter.setLocalEncounterValue(identifierGenerationService.generateEncounterValue(serviceProvider.getId(), 3));
-        ReferringDoctor resolvedDoctor = resolveOrCreateReferringDoctor(serviceProvider, request);
+        ReferringDoctor resolvedDoctor = resolveOrCreateReferringDoctor(
+                serviceProvider, request.getReferringDoctorId(), request.getReferenceDoctor());
         if (resolvedDoctor != null) {
             encounter.setReferringDoctor(resolvedDoctor);
             encounter.setReferenceDoctor(resolvedDoctor.getDoctorName());
@@ -187,6 +189,61 @@ public class EncounterService {
                 .parentEntityId(String.valueOf(updatedEncounter.getPatient().getId()))
                 .changes(AuditDiffUtil.builder().field("status", oldStatus, updatedEncounter.getStatus()).build())
                 .build());
+        return mapToEncounterResponse(updatedEncounter);
+    }
+
+    @Transactional
+    public EncounterResponse updateReferringDoctor(Integer id, EncounterReferringDoctorUpdateRequest request) {
+        Encounter encounter = encounterRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Encounter not found with ID: " + id));
+
+        Integer patientOrgId = resolveEncounterOrganizationId(encounter);
+        if (!securityService.isUserInOrganization(patientOrgId)) {
+            throw new AccessDeniedException("User not authorized to update encounters for patients in organization ID: " + patientOrgId);
+        }
+
+        Organization serviceProvider = encounter.getServiceProvider() != null
+                ? encounter.getServiceProvider()
+                : (encounter.getPatient() != null ? encounter.getPatient().getOrganization() : null);
+
+        String oldDoctor = encounter.getReferringDoctor() != null
+                ? encounter.getReferringDoctor().getDoctorName()
+                : encounter.getReferenceDoctor();
+
+        ReferringDoctor resolvedDoctor = serviceProvider != null
+                ? resolveOrCreateReferringDoctor(serviceProvider, request.getReferringDoctorId(), request.getReferenceDoctor())
+                : null;
+
+        if (resolvedDoctor != null) {
+            encounter.setReferringDoctor(resolvedDoctor);
+            encounter.setReferenceDoctor(resolvedDoctor.getDoctorName());
+        } else {
+            encounter.setReferringDoctor(null);
+            encounter.setReferenceDoctor(request.getReferenceDoctor() != null ? request.getReferenceDoctor().trim() : null);
+        }
+
+        Encounter updatedEncounter = encounterRepository.save(encounter);
+        String newDoctor = updatedEncounter.getReferenceDoctor();
+        java.util.Map<String, Object> changes = AuditDiffUtil.builder()
+                .field("referenceDoctor", oldDoctor, newDoctor)
+                .build();
+
+        if (changes != null) {
+            activityAuditService.log(AuditEventRequest.builder()
+                    .organizationId(patientOrgId)
+                    .module("CLINICAL")
+                    .actionCode("ENCOUNTER_REFERRING_DOCTOR_UPDATED")
+                    .summary("Updated referring doctor for encounter " + updatedEncounter.getLocalEncounterValue())
+                    .severity("INFO")
+                    .entityType("Encounter")
+                    .entityId(String.valueOf(updatedEncounter.getId()))
+                    .entityDisplay(updatedEncounter.getLocalEncounterValue())
+                    .parentEntityType("Patient")
+                    .parentEntityId(updatedEncounter.getPatient() != null ? String.valueOf(updatedEncounter.getPatient().getId()) : null)
+                    .changes(changes)
+                    .build());
+        }
+
         return mapToEncounterResponse(updatedEncounter);
     }
 
@@ -512,7 +569,7 @@ public class EncounterService {
                 status = EncounterStatus.fromCode(status).map(Enum::name).orElse(status);
             }
             
-            return new EncounterListResponse(
+            EncounterListResponse item = new EncounterListResponse(
                     encounter.getId(),
                     encounter.getPatient().getFirstName() + " " + encounter.getPatient().getLastName(),
                     encounter.getPatient().getLocalMrnValue(),
@@ -521,6 +578,11 @@ public class EncounterService {
                     status,
                     testNames
             );
+            item.setPatientId(encounter.getPatient().getId());
+            if (encounter.getReferringDoctor() != null) {
+                item.setReferringDoctorId(encounter.getReferringDoctor().getId());
+            }
+            return item;
         }).collect(Collectors.toList());
 
         PagedResponse<EncounterListResponse> response = new PagedResponse<>();
@@ -555,14 +617,14 @@ public class EncounterService {
         return response;
     }
 
-    private ReferringDoctor resolveOrCreateReferringDoctor(Organization serviceProvider, EncounterCreateRequest request) {
-        if (request.getReferringDoctorId() != null) {
-            return referringDoctorRepository.findById(request.getReferringDoctorId())
+    private ReferringDoctor resolveOrCreateReferringDoctor(
+            Organization serviceProvider, Long referringDoctorId, String rawName) {
+        if (referringDoctorId != null) {
+            return referringDoctorRepository.findById(referringDoctorId)
                     .filter(doc -> doc.getOrganization() != null && serviceProvider.getId().equals(doc.getOrganization().getId()))
                     .orElse(null);
         }
 
-        String rawName = request.getReferenceDoctor();
         if (rawName == null || rawName.trim().isEmpty()) {
             return null;
         }

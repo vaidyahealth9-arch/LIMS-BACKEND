@@ -17,22 +17,52 @@ import java.util.Locale;
 public class ReferenceRangeMatcher {
 
     public ReferenceRange resolveBestMatch(List<ReferenceRange> ranges, Patient patient) {
+        return resolveBestMatch(ranges, patient, null, null);
+    }
+
+    public ReferenceRange resolveBestMatch(List<ReferenceRange> ranges, Patient patient,
+                                           Integer organizationId, String clinicalPhase) {
         if (ranges == null || ranges.isEmpty()) {
             return null;
         }
-        if (ranges.size() == 1 || patient == null) {
-            return ranges.get(0);
+        List<ReferenceRange> scoped = filterByOrganizationScope(ranges, organizationId);
+        if (clinicalPhase != null && !clinicalPhase.isBlank()) {
+            List<ReferenceRange> phaseMatched = scoped.stream()
+                    .filter(r -> r.getConditionLabel() != null
+                            && r.getConditionLabel().trim().equalsIgnoreCase(clinicalPhase.trim()))
+                    .toList();
+            if (!phaseMatched.isEmpty()) {
+                scoped = phaseMatched;
+            }
+        }
+        if (scoped.size() == 1 || patient == null) {
+            return scoped.get(0);
         }
 
         String patientGender = normalizeGender(patient.getGender());
         Long patientAgeDays = computeAgeDays(patient.getDateOfBirth());
 
-        return ranges.stream()
+        return scoped.stream()
                 .filter(range -> matchesGender(range.getGender(), patientGender))
                 .filter(range -> matchesAgeDays(range, patientAgeDays))
                 .max(Comparator.comparingInt((ReferenceRange r) -> specificityScore(r, patientGender, patientAgeDays))
                         .thenComparingLong(r -> -ageSpanDays(r)))
-                .orElse(ranges.get(0));
+                .orElse(scoped.get(0));
+    }
+
+    private List<ReferenceRange> filterByOrganizationScope(List<ReferenceRange> ranges, Integer organizationId) {
+        if (organizationId != null) {
+            List<ReferenceRange> orgRanges = ranges.stream()
+                    .filter(r -> organizationId.equals(r.getOrganizationId()))
+                    .toList();
+            if (!orgRanges.isEmpty()) {
+                return orgRanges;
+            }
+        }
+        List<ReferenceRange> globalRanges = ranges.stream()
+                .filter(r -> r.getOrganizationId() == null)
+                .toList();
+        return globalRanges.isEmpty() ? ranges : globalRanges;
     }
 
     private boolean matchesGender(String rangeGender, String patientGender) {

@@ -4,6 +4,7 @@ import com.halo.lims.dto.PagedResponse;
 import com.halo.lims.dto.encounter.EncounterCreateRequest;
 import com.halo.lims.dto.encounter.EncounterDetailResponse;
 import com.halo.lims.dto.encounter.EncounterListResponse;
+import com.halo.lims.dto.encounter.EncounterReferringDoctorUpdateRequest;
 import com.halo.lims.dto.encounter.EncounterResponse;
 import com.halo.lims.dto.encounter.EncounterUpdateRequest;
 import com.halo.lims.security.SecurityService;
@@ -47,6 +48,14 @@ public class EncounterController {
     public ResponseEntity<EncounterResponse> updateEncounter(@PathVariable Integer id, @Valid @RequestBody EncounterUpdateRequest request) {
         EncounterResponse response = encounterService.updateEncounter(id, request);
         return new ResponseEntity<>(response, HttpStatus.OK);
+    }
+
+    @PatchMapping("/{id}/referring-doctor")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST') and @securityService.canAccessEncounter(#id)")
+    public ResponseEntity<EncounterResponse> updateReferringDoctor(
+            @PathVariable Integer id,
+            @Valid @RequestBody EncounterReferringDoctorUpdateRequest request) {
+        return ResponseEntity.ok(encounterService.updateReferringDoctor(id, request));
     }
 
     @PutMapping("/{id}/workflow-status")

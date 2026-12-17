@@ -23,6 +23,7 @@ public class PackageResponse {
     private Boolean fastingRequired;
     private Integer tatHours;
     private Boolean isActive;
+    private String highlightColor;
     private List<PackageTestSummary> tests;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;

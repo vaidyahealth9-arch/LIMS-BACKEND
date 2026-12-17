@@ -57,6 +57,9 @@ public class OrganizationTestServiceTest {
     @Mock
     private SecurityService securityService;
 
+    @Mock
+    private ActivityAuditService activityAuditService;
+
     private Organization organization;
     private com.halo.lims.model.Test test;
     private OrganizationTest organizationTest;

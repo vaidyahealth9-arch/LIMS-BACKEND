@@ -69,6 +69,7 @@ public class ObservationService {
                 .valueCode(request.getValueCode())
                 .valueCodeSystem(request.getValueCodeSystem())
                 .comments(request.getComments())
+                .clinicalPhase(request.getClinicalPhase())
                 .effectiveDateTime(request.getEffectiveDateTime() != null ? request.getEffectiveDateTime() : OffsetDateTime.now())
                 .issuedDateTime(OffsetDateTime.now())
                 .localObservationSystem("LIMS")
@@ -121,6 +122,9 @@ public class ObservationService {
         obs.setValueCode(request.getValueCode());
         obs.setValueCodeSystem(request.getValueCodeSystem());
         obs.setComments(request.getComments());
+        if (request.getClinicalPhase() != null) {
+            obs.setClinicalPhase(request.getClinicalPhase());
+        }
         obs.setInterpretationCode(request.getInterpretationCode());
         if (request.getEffectiveDateTime() != null) {
             obs.setEffectiveDateTime(request.getEffectiveDateTime());
@@ -545,8 +549,22 @@ public class ObservationService {
             return;
         }
         
-        ReferenceRange primaryRange = referenceRangeMatcher != null ? referenceRangeMatcher.resolveBestMatch(ranges, obs.getPatient()) : ranges.get(0);
+        Integer orgId = (obs.getPatient() != null && obs.getPatient().getOrganization() != null)
+                ? obs.getPatient().getOrganization().getId() : null;
+        ReferenceRange primaryRange = referenceRangeMatcher != null
+                ? referenceRangeMatcher.resolveBestMatch(ranges, obs.getPatient(), orgId, obs.getClinicalPhase())
+                : ranges.get(0);
         obs.setReferenceRange(primaryRange);
+
+        String rType = primaryRange.getRangeType();
+        if (rType != null && !"NUMERIC_RANGE".equalsIgnoreCase(rType)) {
+            String rawSample = obs.getValueNumeric() != null
+                    ? obs.getValueNumeric().toPlainString()
+                    : (obs.getValueString() != null && !obs.getValueString().isBlank() ? obs.getValueString() : obs.getValueCode());
+            StandardizedRangeEvaluator.EvaluationResult eval = StandardizedRangeEvaluator.evaluate(primaryRange, rawSample);
+            obs.setInterpretationCode(eval.flag());
+            return;
+        }
         
         // Try to obtain a numeric value
         Double val = null;

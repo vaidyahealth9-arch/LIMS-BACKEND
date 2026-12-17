@@ -5,8 +5,16 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.util.List;
 
 public class ReferenceRangeUpdateRequest {
+    private Integer organizationId;
+    private String rangeType;
+    private String conditionLabel;
+    private List<RangeTierDto> tiers;
+    private Integer titerThreshold;
+    private String expectedText;
+
     @Pattern(regexp = "male|female|other|unknown|null", message = "Gender must be male, female, other, unknown, or null")
     private String gender;
 
@@ -22,10 +30,10 @@ public class ReferenceRangeUpdateRequest {
     @Min(value = 0, message = "Maximum age days must be non-negative")
     private Integer maxAgeDays;
 
-    @DecimalMin(value = "0.0", inclusive = false, message = "Low value must be positive")
+    @DecimalMin(value = "0.0", inclusive = true, message = "Low value must be non-negative")
     private BigDecimal lowValue;
 
-    @DecimalMin(value = "0.0", inclusive = false, message = "High value must be positive")
+    @DecimalMin(value = "0.0", inclusive = true, message = "High value must be non-negative")
     private BigDecimal highValue;
 
     private BigDecimal criticalLow;
@@ -72,4 +80,22 @@ public class ReferenceRangeUpdateRequest {
 
     public String getInterpretationCode() { return interpretationCode; }
     public void setInterpretationCode(String interpretationCode) { this.interpretationCode = interpretationCode; }
+
+    public Integer getOrganizationId() { return organizationId; }
+    public void setOrganizationId(Integer organizationId) { this.organizationId = organizationId; }
+
+    public String getRangeType() { return rangeType; }
+    public void setRangeType(String rangeType) { this.rangeType = rangeType; }
+
+    public String getConditionLabel() { return conditionLabel; }
+    public void setConditionLabel(String conditionLabel) { this.conditionLabel = conditionLabel; }
+
+    public List<RangeTierDto> getTiers() { return tiers; }
+    public void setTiers(List<RangeTierDto> tiers) { this.tiers = tiers; }
+
+    public Integer getTiterThreshold() { return titerThreshold; }
+    public void setTiterThreshold(Integer titerThreshold) { this.titerThreshold = titerThreshold; }
+
+    public String getExpectedText() { return expectedText; }
+    public void setExpectedText(String expectedText) { this.expectedText = expectedText; }
 }

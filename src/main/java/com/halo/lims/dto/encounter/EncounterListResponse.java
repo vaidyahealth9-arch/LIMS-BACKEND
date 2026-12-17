@@ -5,9 +5,11 @@ import java.util.List;
 
 public class EncounterListResponse {
     private Integer id;
+    private Integer patientId;
     private String patientName;
     private String mrnId;
     private String referenceDoctor;
+    private Long referringDoctorId;
     private OffsetDateTime date;
     private String status;
     private List<String> tests;
@@ -27,6 +29,9 @@ public class EncounterListResponse {
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
 
+    public Integer getPatientId() { return patientId; }
+    public void setPatientId(Integer patientId) { this.patientId = patientId; }
+
     public String getPatientName() { return patientName; }
     public void setPatientName(String patientName) { this.patientName = patientName; }
 
@@ -35,6 +40,9 @@ public class EncounterListResponse {
 
     public String getReferenceDoctor() { return referenceDoctor; }
     public void setReferenceDoctor(String referenceDoctor) { this.referenceDoctor = referenceDoctor; }
+
+    public Long getReferringDoctorId() { return referringDoctorId; }
+    public void setReferringDoctorId(Long referringDoctorId) { this.referringDoctorId = referringDoctorId; }
 
     public OffsetDateTime getDate() { return date; }
     public void setDate(OffsetDateTime date) { this.date = date; }

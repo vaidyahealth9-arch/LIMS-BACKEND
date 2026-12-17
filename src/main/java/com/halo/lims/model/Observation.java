@@ -68,6 +68,9 @@ public class Observation {
     @Column(name = "interpretation_code", length = 50)
     private String interpretationCode;
 
+    @Column(name = "clinical_phase", length = 100)
+    private String clinicalPhase;
+
     @Column(name = "interpretation_system", length = 255)
     private String interpretationSystem;
 
@@ -137,6 +140,9 @@ public class Observation {
 
     public String getInterpretationCode() { return interpretationCode; }
     public void setInterpretationCode(String interpretationCode) { this.interpretationCode = interpretationCode; }
+
+    public String getClinicalPhase() { return clinicalPhase; }
+    public void setClinicalPhase(String clinicalPhase) { this.clinicalPhase = clinicalPhase; }
 
     public String getInterpretationSystem() { return interpretationSystem; }
     public void setInterpretationSystem(String interpretationSystem) { this.interpretationSystem = interpretationSystem; }

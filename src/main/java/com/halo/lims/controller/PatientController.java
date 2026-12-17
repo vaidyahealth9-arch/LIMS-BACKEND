@@ -4,6 +4,7 @@ import com.halo.lims.dto.PagedResponse;
 import com.halo.lims.dto.patient.AbhaOtpVerificationRequest;
 import com.halo.lims.dto.patient.PatientRegistrationRequest;
 import com.halo.lims.dto.patient.PatientRegistrationResponse;
+import com.halo.lims.dto.patient.PatientUpdateRequest;
 import com.halo.lims.service.PatientService;
 import jakarta.validation.Valid;
 import org.apache.commons.lang3.StringUtils;
@@ -96,6 +97,20 @@ public class PatientController {
         }
         PagedResponse<PatientRegistrationResponse> patients = patientService.searchPatientsInOrganization(organizationId, query, page, size);
         return new ResponseEntity<>(patients, HttpStatus.OK);
+    }
+
+    @GetMapping("/{patientId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'DOCTOR', 'TECHNICIAN', 'PATHOLOGIST') and @securityService.canAccessPatient(#patientId)")
+    public ResponseEntity<PatientRegistrationResponse> getPatientById(@PathVariable Integer patientId) {
+        return ResponseEntity.ok(patientService.getPatientById(patientId));
+    }
+
+    @PutMapping("/{patientId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST') and @securityService.canAccessPatient(#patientId)")
+    public ResponseEntity<PatientRegistrationResponse> updatePatient(
+            @PathVariable Integer patientId,
+            @Valid @RequestBody PatientUpdateRequest request) {
+        return ResponseEntity.ok(patientService.updatePatient(patientId, request));
     }
 
     // TODO: Add endpoints for ABDM callbacks (Milestone 3 discovery)

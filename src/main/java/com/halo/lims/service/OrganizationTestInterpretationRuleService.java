@@ -36,6 +36,7 @@ public class OrganizationTestInterpretationRuleService {
                 .classification(request.getClassification())
                 .autoComment(request.getAutoComment())
                 .reflexActionText(request.getReflexActionText())
+                .clinicalContext(request.getClinicalContext())
                 .priority(request.getPriority())
                 .build();
 
@@ -51,6 +52,7 @@ public class OrganizationTestInterpretationRuleService {
         if (request.getClassification() != null) rule.setClassification(request.getClassification());
         if (request.getAutoComment() != null) rule.setAutoComment(request.getAutoComment());
         if (request.getReflexActionText() != null) rule.setReflexActionText(request.getReflexActionText());
+        if (request.getClinicalContext() != null) rule.setClinicalContext(request.getClinicalContext());
         if (request.getPriority() != null) rule.setPriority(request.getPriority());
 
         OrganizationTestInterpretationRule updatedRule = organizationTestInterpretationRuleRepository.save(rule);
@@ -96,6 +98,7 @@ public class OrganizationTestInterpretationRuleService {
         response.setClassification(rule.getClassification());
         response.setAutoComment(rule.getAutoComment());
         response.setReflexActionText(rule.getReflexActionText());
+        response.setClinicalContext(rule.getClinicalContext());
         response.setPriority(rule.getPriority());
         response.setCreatedAt(rule.getCreatedAt());
         response.setUpdatedAt(rule.getUpdatedAt());

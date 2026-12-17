@@ -2,6 +2,8 @@ package com.halo.lims.controller;
 
 import com.halo.lims.dto.test.ReferenceRangeCreateRequest;
 import com.halo.lims.dto.test.ReferenceRangeResponse;
+import com.halo.lims.dto.test.ReferenceRangeSimulateRequest;
+import com.halo.lims.dto.test.ReferenceRangeSimulateResponse;
 import com.halo.lims.dto.test.ReferenceRangeUpdateRequest;
 import com.halo.lims.service.ReferenceRangeService;
 import jakarta.validation.Valid;
@@ -23,14 +25,14 @@ public class ReferenceRangeController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')") // Only Admin can define global reference ranges
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ReferenceRangeResponse> createReferenceRange(@Valid @RequestBody ReferenceRangeCreateRequest request) {
         ReferenceRangeResponse response = referenceRangeService.createReferenceRange(request);
         return new ResponseEntity<>(response, HttpStatus.CREATED);
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')") // Only Admin can update global reference ranges
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ReferenceRangeResponse> updateReferenceRange(@PathVariable Integer id, @Valid @RequestBody ReferenceRangeUpdateRequest request) {
         ReferenceRangeResponse response = referenceRangeService.updateReferenceRange(id, request);
         return new ResponseEntity<>(response, HttpStatus.OK);
@@ -51,14 +53,22 @@ public class ReferenceRangeController {
     }
 
     @GetMapping("/by-analyte/{analyteId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'TECHNICIAN', 'DOCTOR')")
-    public ResponseEntity<List<ReferenceRangeResponse>> getReferenceRangesByAnalyte(@PathVariable Integer analyteId) {
-        List<ReferenceRangeResponse> responses = referenceRangeService.getReferenceRangesByAnalyte(analyteId);
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TECHNICIAN', 'DOCTOR', 'PATHOLOGIST')")
+    public ResponseEntity<List<ReferenceRangeResponse>> getReferenceRangesByAnalyte(
+            @PathVariable Integer analyteId,
+            @RequestParam(required = false) Integer organizationId) {
+        List<ReferenceRangeResponse> responses = referenceRangeService.getReferenceRangesByAnalyte(analyteId, organizationId);
         return new ResponseEntity<>(responses, HttpStatus.OK);
     }
 
+    @PostMapping("/simulate")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TECHNICIAN', 'DOCTOR', 'PATHOLOGIST')")
+    public ResponseEntity<ReferenceRangeSimulateResponse> simulateReferenceRange(@RequestBody ReferenceRangeSimulateRequest request) {
+        return ResponseEntity.ok(referenceRangeService.simulate(request));
+    }
+
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')") // Only Admin can delete global reference ranges
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Void> deleteReferenceRange(@PathVariable Integer id) {
         referenceRangeService.deleteReferenceRange(id);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);

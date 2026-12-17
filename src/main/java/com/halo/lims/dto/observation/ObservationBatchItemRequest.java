@@ -29,6 +29,9 @@ public class ObservationBatchItemRequest {
     @Size(max = 2000)
     private String comments;
 
+    @Size(max = 100)
+    private String clinicalPhase;
+
     @Size(max = 255)
     private String valueCode;
 

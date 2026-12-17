@@ -4,6 +4,7 @@ public class OrganizationTestInterpretationRuleUpdateRequest {
     private String classification;
     private String autoComment;
     private String reflexActionText;
+    private String clinicalContext;
     private String priority;
 
     public OrganizationTestInterpretationRuleUpdateRequest() {}
@@ -17,6 +18,9 @@ public class OrganizationTestInterpretationRuleUpdateRequest {
 
     public String getReflexActionText() { return reflexActionText; }
     public void setReflexActionText(String reflexActionText) { this.reflexActionText = reflexActionText; }
+
+    public String getClinicalContext() { return clinicalContext; }
+    public void setClinicalContext(String clinicalContext) { this.clinicalContext = clinicalContext; }
 
     public String getPriority() { return priority; }
     public void setPriority(String priority) { this.priority = priority; }

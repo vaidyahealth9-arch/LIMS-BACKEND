@@ -16,6 +16,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 @RestController
 @RequestMapping("/api/patients/data")
@@ -64,8 +66,9 @@ public class PatientDataController {
             @RequestParam(value = "search", required = false) String search) throws IOException {
         ByteArrayInputStream in = patientDataService.exportPatients(organizationId, startDate, endDate, gender, search);
 
+        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmm"));
         HttpHeaders headers = new HttpHeaders();
-        headers.add("Content-Disposition", "attachment; filename=patients.xlsx");
+        headers.add("Content-Disposition", "attachment; filename=Patients_Export_ORG" + organizationId + "_" + timestamp + ".xlsx");
 
         return ResponseEntity
                 .ok()

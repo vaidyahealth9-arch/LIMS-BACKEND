@@ -53,6 +53,9 @@ public class TestPackage {
     @Builder.Default
     private Boolean isActive = true;
 
+    @Column(name = "highlight_color", length = 32)
+    private String highlightColor;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
         name = "package_tests",
