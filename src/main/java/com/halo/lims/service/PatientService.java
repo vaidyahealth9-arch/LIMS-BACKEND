@@ -1,17 +1,22 @@
 package com.halo.lims.service;
 
+import com.halo.lims.audit.AuditDiffUtil;
 import com.halo.lims.dto.PagedResponse;
+import com.halo.lims.dto.audit.AuditEventRequest;
 import com.halo.lims.dto.patient.AbhaOtpVerificationRequest;
 import com.halo.lims.dto.patient.PatientRegistrationRequest;
 import com.halo.lims.dto.patient.PatientRegistrationResponse;
+import com.halo.lims.dto.patient.PatientUpdateRequest;
 import com.halo.lims.model.Organization;
 import com.halo.lims.model.Patient;
 import com.halo.lims.repository.OrganizationRepository;
 import com.halo.lims.repository.PatientRepository;
+import com.halo.lims.security.SecurityService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,13 +36,19 @@ public class PatientService {
     private final PatientRepository patientRepository;
     private final OrganizationRepository organizationRepository;
     private final PhrInternalClient phrInternalClient;
+    private final SecurityService securityService;
+    private final ActivityAuditService activityAuditService;
 
     public PatientService(PatientRepository patientRepository,
                           OrganizationRepository organizationRepository,
-                          PhrInternalClient phrInternalClient) {
+                          PhrInternalClient phrInternalClient,
+                          SecurityService securityService,
+                          ActivityAuditService activityAuditService) {
         this.patientRepository = patientRepository;
         this.organizationRepository = organizationRepository;
         this.phrInternalClient = phrInternalClient;
+        this.securityService = securityService;
+        this.activityAuditService = activityAuditService;
     }
 
     @Transactional
@@ -48,11 +59,31 @@ public class PatientService {
 
         Patient patient;
         boolean isNew = false;
+        AuditDiffUtil.Builder diffBuilder = null;
 
         // 1. Check if we are updating an existing patient by ID
         if (request.getId() != null) {
             patient = patientRepository.findById(request.getId())
                     .orElseThrow(() -> new RuntimeException("Patient not found with ID: " + request.getId()));
+            Integer existingOrgId = patient.getOrganization() != null ? patient.getOrganization().getId() : null;
+            if (existingOrgId == null || !existingOrgId.equals(organization.getId()) || !securityService.isUserInOrganization(existingOrgId)) {
+                throw new AccessDeniedException("User not authorized to update patient in organization ID: " + existingOrgId);
+            }
+            diffBuilder = buildPatientDiff(
+                    patient,
+                    request.getFirstName(),
+                    request.getMiddleName(),
+                    request.getLastName(),
+                    request.getGender(),
+                    request.getDateOfBirth(),
+                    request.getContactPhone(),
+                    request.getContactEmail(),
+                    request.getAddressLine1(),
+                    request.getAddressLine2(),
+                    request.getCity(),
+                    request.getState(),
+                    request.getPostalCode()
+            );
             log.info("Updating existing patient ID: {} in organization: {}", patient.getId(), organization.getOrganizationName());
         } else {
             // 2. Deduplication Logic: Check if a patient with same name and phone exists in THIS organization
@@ -110,6 +141,9 @@ public class PatientService {
         }
 
         Patient savedPatient = patientRepository.save(patient);
+        if (!isNew && diffBuilder != null) {
+            logPatientUpdatedAudit(savedPatient, organization.getId(), diffBuilder.build());
+        }
         return mapToPatientRegistrationResponse(savedPatient);
     }
 
@@ -134,6 +168,7 @@ public class PatientService {
         response.setId(patient.getId());
         response.setLocalMrnValue(patient.getLocalMrnValue());
         response.setFirstName(patient.getFirstName());
+        response.setMiddleName(patient.getMiddleName());
         response.setLastName(patient.getLastName());
         response.setGender(patient.getGender());
         response.setDateOfBirth(patient.getDateOfBirth());
@@ -144,6 +179,7 @@ public class PatientService {
         response.setContactPhone(patient.getContactPhone());
         response.setContactEmail(patient.getContactEmail());
         response.setAddressLine1(patient.getAddressLine1());
+        response.setAddressLine2(patient.getAddressLine2());
         response.setCity(patient.getCity());
         response.setState(patient.getState());
         response.setPostalCode(patient.getPostalCode());
@@ -152,6 +188,118 @@ public class PatientService {
         // Add organization ID to response
         response.setOrganizationId(patient.getOrganization().getId());
         return response;
+    }
+
+    @Transactional(readOnly = true)
+    public PatientRegistrationResponse getPatientById(Integer patientId) {
+        Patient patient = patientRepository.findById(patientId)
+                .orElseThrow(() -> new RuntimeException("Patient not found with ID: " + patientId));
+        Integer orgId = patient.getOrganization() != null ? patient.getOrganization().getId() : null;
+        if (orgId == null || !securityService.isUserInOrganization(orgId)) {
+            throw new AccessDeniedException("User not authorized to view patient in organization ID: " + orgId);
+        }
+        return mapToPatientRegistrationResponse(patient);
+    }
+
+    @Transactional
+    public PatientRegistrationResponse updatePatient(Integer patientId, PatientUpdateRequest request) {
+        Patient patient = patientRepository.findById(patientId)
+                .orElseThrow(() -> new RuntimeException("Patient not found with ID: " + patientId));
+
+        Integer orgId = patient.getOrganization() != null ? patient.getOrganization().getId() : null;
+        if (orgId == null || !securityService.isUserInOrganization(orgId)) {
+            throw new AccessDeniedException("User not authorized to update patient in organization ID: " + orgId);
+        }
+
+        AuditDiffUtil.Builder diffBuilder = buildPatientDiff(
+                patient,
+                request.getFirstName(),
+                request.getMiddleName(),
+                request.getLastName(),
+                request.getGender(),
+                request.getDateOfBirth(),
+                request.getContactPhone(),
+                request.getContactEmail(),
+                request.getAddressLine1(),
+                request.getAddressLine2(),
+                request.getCity(),
+                request.getState(),
+                request.getPostalCode()
+        );
+
+        patient.setFirstName(trimToNull(request.getFirstName()));
+        patient.setMiddleName(trimToNull(request.getMiddleName()));
+        patient.setLastName(trimToNull(request.getLastName()));
+        patient.setGender(request.getGender());
+        patient.setDateOfBirth(request.getDateOfBirth());
+        patient.setContactPhone(trimToNull(request.getContactPhone()));
+        patient.setContactEmail(trimToNull(request.getContactEmail()));
+        patient.setAddressLine1(trimToNull(request.getAddressLine1()));
+        patient.setAddressLine2(trimToNull(request.getAddressLine2()));
+        patient.setCity(trimToNull(request.getCity()));
+        patient.setState(trimToNull(request.getState()));
+        patient.setPostalCode(trimToNull(request.getPostalCode()));
+
+        Patient savedPatient = patientRepository.save(patient);
+        logPatientUpdatedAudit(savedPatient, orgId, diffBuilder.build());
+
+        return mapToPatientRegistrationResponse(savedPatient);
+    }
+
+    private AuditDiffUtil.Builder buildPatientDiff(
+            Patient patient,
+            String firstName,
+            String middleName,
+            String lastName,
+            String gender,
+            java.time.LocalDate dateOfBirth,
+            String contactPhone,
+            String contactEmail,
+            String addressLine1,
+            String addressLine2,
+            String city,
+            String state,
+            String postalCode) {
+        return AuditDiffUtil.builder()
+                .field("firstName", patient.getFirstName(), trimToNull(firstName))
+                .field("middleName", patient.getMiddleName(), trimToNull(middleName))
+                .field("lastName", patient.getLastName(), trimToNull(lastName))
+                .field("gender", patient.getGender(), gender)
+                .field("dateOfBirth", patient.getDateOfBirth(), dateOfBirth)
+                .field("contactPhone", patient.getContactPhone(), trimToNull(contactPhone))
+                .field("contactEmail", patient.getContactEmail(), trimToNull(contactEmail))
+                .field("addressLine1", patient.getAddressLine1(), trimToNull(addressLine1))
+                .field("addressLine2", patient.getAddressLine2(), trimToNull(addressLine2))
+                .field("city", patient.getCity(), trimToNull(city))
+                .field("state", patient.getState(), trimToNull(state))
+                .field("postalCode", patient.getPostalCode(), trimToNull(postalCode));
+    }
+
+    private void logPatientUpdatedAudit(Patient savedPatient, Integer orgId, java.util.Map<String, Object> changes) {
+        if (changes == null) {
+            return;
+        }
+        String displayName = StringUtils.trimToEmpty(
+                (savedPatient.getFirstName() != null ? savedPatient.getFirstName() : "") + " " +
+                (savedPatient.getLastName() != null ? savedPatient.getLastName() : "")
+        );
+        activityAuditService.log(AuditEventRequest.builder()
+                .organizationId(orgId)
+                .module("PATIENT")
+                .actionCode("PATIENT_UPDATED")
+                .summary("Updated patient details for " + (displayName.isEmpty() ? savedPatient.getLocalMrnValue() : displayName))
+                .severity("INFO")
+                .entityType("Patient")
+                .entityId(String.valueOf(savedPatient.getId()))
+                .entityDisplay(savedPatient.getLocalMrnValue())
+                .parentEntityType("Patient")
+                .parentEntityId(String.valueOf(savedPatient.getId()))
+                .changes(changes)
+                .build());
+    }
+
+    private String trimToNull(String value) {
+        return StringUtils.trimToNull(value);
     }
 
     // New method to find patients by organization (for fetching patients for a specific lab)

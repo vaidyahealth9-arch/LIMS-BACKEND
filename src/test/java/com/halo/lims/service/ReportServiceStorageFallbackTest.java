@@ -40,6 +40,7 @@ class ReportServiceStorageFallbackTest {
     @Mock private ReportCacheService reportCacheService;
     @Mock private ReportStorageService reportStorageService;
     @Mock private IdentifierGenerationService identifierGenerationService;
+    @Mock private ActivityAuditService activityAuditService;
 
     @BeforeEach
     void setUp() {

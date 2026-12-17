@@ -58,6 +58,7 @@ class ObservationServiceTest {
     @Mock private ReportStorageService reportStorageService;
     @Mock private SecurityService securityService;
     @Mock private IdentifierGenerationService identifierGenerationService;
+    @Mock private ActivityAuditService activityAuditService;
 
     @BeforeEach
     void setUp() {

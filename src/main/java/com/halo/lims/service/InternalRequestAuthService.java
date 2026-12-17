@@ -51,7 +51,10 @@ public class InternalRequestAuthService {
 
     public void authorizeIntegrationCall(HttpServletRequest request, String requestedMobile) {
         enforcePatientScope(request, requestedMobile);
+        authorizeServiceCall(request);
+    }
 
+    public void authorizeServiceCall(HttpServletRequest request) {
         if (isOidcAuthEnabled()) {
             authorizeWithOidc(request);
             return;

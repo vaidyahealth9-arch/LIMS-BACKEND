@@ -11,6 +11,7 @@ public class InterpretationRuleResponse {
     private String classification;
     private String autoComment;
     private String reflexActionText;
+    private String clinicalContext;
     private String priority;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
@@ -62,6 +63,9 @@ public class InterpretationRuleResponse {
     public String getReflexActionText() { return reflexActionText; }
     public void setReflexActionText(String reflexActionText) { this.reflexActionText = reflexActionText; }
 
+    public String getClinicalContext() { return clinicalContext; }
+    public void setClinicalContext(String clinicalContext) { this.clinicalContext = clinicalContext; }
+
     public String getPriority() { return priority; }
     public void setPriority(String priority) { this.priority = priority; }
 
@@ -83,6 +87,7 @@ public class InterpretationRuleResponse {
         private String classification;
         private String autoComment;
         private String reflexActionText;
+        private String clinicalContext;
         private String priority;
         private OffsetDateTime createdAt;
         private OffsetDateTime updatedAt;
@@ -96,13 +101,16 @@ public class InterpretationRuleResponse {
         public InterpretationRuleResponseBuilder classification(String classification) { this.classification = classification; return this; }
         public InterpretationRuleResponseBuilder autoComment(String autoComment) { this.autoComment = autoComment; return this; }
         public InterpretationRuleResponseBuilder reflexActionText(String reflexActionText) { this.reflexActionText = reflexActionText; return this; }
+        public InterpretationRuleResponseBuilder clinicalContext(String clinicalContext) { this.clinicalContext = clinicalContext; return this; }
         public InterpretationRuleResponseBuilder priority(String priority) { this.priority = priority; return this; }
         public InterpretationRuleResponseBuilder createdAt(OffsetDateTime createdAt) { this.createdAt = createdAt; return this; }
         public InterpretationRuleResponseBuilder updatedAt(OffsetDateTime updatedAt) { this.updatedAt = updatedAt; return this; }
         public InterpretationRuleResponseBuilder ruleSource(String ruleSource) { this.ruleSource = ruleSource; return this; }
 
         public InterpretationRuleResponse build() {
-            return new InterpretationRuleResponse(id, organizationId, analyteId, analyteName, conditionExpression, classification, autoComment, reflexActionText, priority, createdAt, updatedAt, ruleSource);
+            InterpretationRuleResponse r = new InterpretationRuleResponse(id, organizationId, analyteId, analyteName, conditionExpression, classification, autoComment, reflexActionText, priority, createdAt, updatedAt, ruleSource);
+            r.setClinicalContext(clinicalContext);
+            return r;
         }
     }
 }

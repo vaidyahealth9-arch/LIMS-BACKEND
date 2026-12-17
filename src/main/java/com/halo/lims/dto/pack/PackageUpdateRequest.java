@@ -20,5 +20,6 @@ public class PackageUpdateRequest {
     private Boolean fastingRequired;
     private Integer tatHours;
     private Boolean isActive;
+    private String highlightColor;
     private List<Integer> testIds;
 }

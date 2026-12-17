@@ -6,4 +6,5 @@ public class AnalyteIntegrationDto {
     public String unit;
     public String referenceRange;
     public String statusColor;
+    public String testName;
 }

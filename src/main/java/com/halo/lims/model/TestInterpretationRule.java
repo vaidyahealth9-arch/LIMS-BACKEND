@@ -38,6 +38,9 @@ public class TestInterpretationRule {
     @Column(name = "reflex_action_text", columnDefinition = "TEXT")
     private String reflexActionText;
 
+    @Column(name = "clinical_context", columnDefinition = "TEXT")
+    private String clinicalContext;
+
     @Column(length = 50)
     private String priority; // "Info", "Routine", "Priority", "STAT", "Critical"
 
@@ -70,6 +73,9 @@ public class TestInterpretationRule {
 
     public String getReflexActionText() { return reflexActionText; }
     public void setReflexActionText(String reflexActionText) { this.reflexActionText = reflexActionText; }
+
+    public String getClinicalContext() { return clinicalContext; }
+    public void setClinicalContext(String clinicalContext) { this.clinicalContext = clinicalContext; }
 
     public String getPriority() { return priority; }
     public void setPriority(String priority) { this.priority = priority; }

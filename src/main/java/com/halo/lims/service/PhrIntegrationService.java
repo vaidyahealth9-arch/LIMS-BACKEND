@@ -130,13 +130,16 @@ public class PhrIntegrationService {
             analyte.unit = obs.getUnit() != null ? obs.getUnit().getName() : "";
             analyte.referenceRange = obs.getReferenceRange() != null ? obs.getReferenceRange().getTextRange() : "";
             analyte.statusColor = resolveStatusColor(obs);
+            analyte.testName = (obs.getAnalyte() != null && obs.getAnalyte().getParentTest() != null)
+                    ? obs.getAnalyte().getParentTest().getTestName()
+                    : null;
             return analyte;
         }).collect(Collectors.toList());
 
         return dto;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PdfPayload getReportPdf(Integer id, String mobile, boolean withHeader, String reportType) {
         ServiceRequest req = requireAuthorizedServiceRequest(
                 id, mobile, "Report PDF is unavailable until approved by a pathologist."

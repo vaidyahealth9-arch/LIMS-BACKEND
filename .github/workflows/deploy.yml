@@ -66,7 +66,7 @@ jobs:
             echo "ENCRYPTION_KEY_NAME=lims-aes-256-key-prod" >> $GITHUB_ENV
             echo "DB_SECRET=lims-db-password-prod" >> $GITHUB_ENV
             echo "JWT_SECRET_NAME=lims-jwt-secret-prod" >> $GITHUB_ENV
-            echo "CORS_ORIGINS=https://lims.vaidyahealth.com,https://vaidya-lims-prod.web.app" >> $GITHUB_ENV
+            echo "CORS_ORIGINS=https://lims.vaidyahealth.com,https://vaidya-lims-prod-web.web.app,https://vaidya-lims-prod.web.app,https://lims-web-prod-gvicxvmhxa-el.a.run.app,https://lims-web-prod-725434469601.asia-south1.run.app" >> $GITHUB_ENV
             echo "PHR_URL=https://api.phr.vaidyahealth.com" >> $GITHUB_ENV
             echo "LIMS_URL=https://api.lims.vaidyahealth.com" >> $GITHUB_ENV
             echo "ALLOWED_SAS=sa-phr-backend-prod@vaidya-phr.iam.gserviceaccount.com" >> $GITHUB_ENV
@@ -82,7 +82,7 @@ jobs:
             echo "ENCRYPTION_KEY_NAME=lims-aes-256-key-dev" >> $GITHUB_ENV
             echo "DB_SECRET=lims-db-password-dev" >> $GITHUB_ENV
             echo "JWT_SECRET_NAME=lims-jwt-secret-dev" >> $GITHUB_ENV
-            echo "CORS_ORIGINS=https://dev.lims.vaidyahealth.com,https://vaidya-lims-dev.web.app" >> $GITHUB_ENV
+            echo "CORS_ORIGINS=https://dev.lims.vaidyahealth.com,https://vaidya-lims-dev-web.web.app,https://vaidya-lims-dev.web.app,https://lims-web-dev-gvicxvmhxa-el.a.run.app,https://lims-web-dev-725434469601.asia-south1.run.app" >> $GITHUB_ENV
             echo "PHR_URL=https://dev-api.phr.vaidyahealth.com" >> $GITHUB_ENV
             echo "LIMS_URL=https://dev-api.lims.vaidyahealth.com" >> $GITHUB_ENV
             echo "ALLOWED_SAS=sa-phr-backend-dev@vaidya-phr.iam.gserviceaccount.com" >> $GITHUB_ENV

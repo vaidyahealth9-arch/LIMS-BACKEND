@@ -5,7 +5,14 @@ import com.halo.lims.dto.report.AnalyteResult;
 import com.halo.lims.dto.report.BrandingDTO;
 import com.halo.lims.dto.report.DiagnosticReportDTO;
 import com.halo.lims.dto.report.DoctorSignature;
+import com.halo.lims.dto.report.InterpretationSummary;
 import com.halo.lims.dto.report.LongitudinalTrend;
+import com.halo.lims.model.OrganizationTestAnalyteMapping;
+import com.halo.lims.model.ServiceRequestTestRemark;
+import com.halo.lims.model.TestInterpretationRule;
+import com.halo.lims.repository.OrganizationTestAnalyteMappingRepository;
+import com.halo.lims.repository.ServiceRequestTestRemarkRepository;
+import com.halo.lims.repository.TestInterpretationRuleRepository;
 import com.halo.lims.dto.report.PanelVolume;
 import com.halo.lims.dto.report.PatientDetails;
 import com.halo.lims.dto.report.ReportApprovalStatusResponse;
@@ -69,6 +76,12 @@ public class ReportDtoBuilder {
     private final ImageService imageService;
     @Autowired(required = false)
     private ServiceRequestItemRepository serviceRequestItemRepository;
+    @Autowired(required = false)
+    private OrganizationTestAnalyteMappingRepository organizationTestAnalyteMappingRepository;
+    @Autowired(required = false)
+    private ServiceRequestTestRemarkRepository serviceRequestTestRemarkRepository;
+    @Autowired(required = false)
+    private TestInterpretationRuleRepository testInterpretationRuleRepository;
 
     public ReportDtoBuilder(
             ServiceRequestRepository serviceRequestRepository,
@@ -106,15 +119,29 @@ public class ReportDtoBuilder {
         BrandingDTO branding = buildBrandingDTO(organization, withHeader);
         PatientDetails patientDetails = buildPatientDetails(patient, serviceRequest, observations, approvalStatus);
 
+        List<ServiceRequestItem> srItems = (serviceRequestItemRepository != null && serviceRequest != null)
+                ? serviceRequestItemRepository.findByServiceRequest(serviceRequest)
+                : List.of();
+        List<OrganizationTestAnalyteMapping> orgMappings = (organizationTestAnalyteMappingRepository != null && organization != null)
+                ? organizationTestAnalyteMappingRepository.findByOrganizationIdOrderByDisplayOrderAsc(organization.getId())
+                : List.of();
+        Map<Integer, ServiceRequestTestRemark> remarksByTestId = new HashMap<>();
+        if (serviceRequestTestRemarkRepository != null && organization != null && serviceRequest != null) {
+            for (ServiceRequestTestRemark r : serviceRequestTestRemarkRepository
+                    .findByServiceRequestIdAndOrganizationId(serviceRequest.getId(), organization.getId())) {
+                remarksByTestId.put(r.getTestId(), r);
+            }
+        }
+
         // Batch fetch interpretation rules to eliminate N+1 queries
         List<Test> tests = observations.stream()
-                .map(obs -> obs.getAnalyte() != null ? obs.getAnalyte().getParentTest() : null)
+                .map(obs -> ReportInterpretationHelper.resolveTestForObservation(obs, srItems, orgMappings))
                 .filter(Objects::nonNull).distinct().toList();
         List<TestAnalyte> analytes = observations.stream()
                 .map(Observation::getAnalyte).filter(Objects::nonNull).distinct().toList();
 
         Map<Integer, List<OrganizationTestInterpretationRule>> testRulesMap = new HashMap<>();
-        Map<Integer, List<OrganizationAnalyteInterpretationRule>> analyteRulesMap = new HashMap<>();
+        final Map<Integer, List<OrganizationAnalyteInterpretationRule>> analyteRulesMap = new HashMap<>();
 
         if (organization != null) {
             if (!tests.isEmpty()) {
@@ -128,14 +155,35 @@ public class ReportDtoBuilder {
             if (!analytes.isEmpty()) {
                 List<OrganizationAnalyteInterpretationRule> aRules = organizationAnalyteInterpretationRuleRepository
                         .findByOrganizationAndAnalyteIn(organization, analytes);
-                analyteRulesMap = aRules.stream()
+                analyteRulesMap.putAll(aRules.stream()
                         .filter(rule -> rule.getAnalyte() != null)
-                        .collect(Collectors.groupingBy(rule -> rule.getAnalyte().getId()));
+                        .collect(Collectors.groupingBy(rule -> rule.getAnalyte().getId())));
+            }
+        }
+        if (testInterpretationRuleRepository != null && !analytes.isEmpty()) {
+            List<TestAnalyte> analytesNeedingFallback = analytes.stream()
+                    .filter(a -> !analyteRulesMap.containsKey(a.getId()))
+                    .toList();
+            if (!analytesNeedingFallback.isEmpty()) {
+                List<TestInterpretationRule> globalRules = testInterpretationRuleRepository.findByAnalyteIn(analytesNeedingFallback);
+                for (TestInterpretationRule gr : globalRules) {
+                    if (gr.getAnalyte() == null) continue;
+                    OrganizationAnalyteInterpretationRule view = OrganizationAnalyteInterpretationRule.builder()
+                            .analyte(gr.getAnalyte())
+                            .conditionExpression(gr.getConditionExpression())
+                            .classification(gr.getClassification())
+                            .autoComment(gr.getAutoComment())
+                            .reflexActionText(gr.getReflexActionText())
+                            .clinicalContext(gr.getClinicalContext())
+                            .priority(gr.getPriority())
+                            .build();
+                    analyteRulesMap.computeIfAbsent(gr.getAnalyte().getId(), k -> new ArrayList<>()).add(view);
+                }
             }
         }
 
         List<TestGroup> testGroups = buildTestGroups(serviceRequest, observations, historyMap, testRulesMap,
-                analyteRulesMap);
+                analyteRulesMap, srItems, orgMappings, remarksByTestId);
         DoctorSignature signature = buildDoctorSignature(approvalStatus, observations);
 
         ReportApprovalService.ReportMetadata meta = reportApprovalService.buildReportMetadata(
@@ -216,28 +264,30 @@ public class ReportDtoBuilder {
             List<Observation> observations,
             Map<Integer, List<Observation>> historyMap,
             Map<Integer, List<OrganizationTestInterpretationRule>> testRulesMap,
-            Map<Integer, List<OrganizationAnalyteInterpretationRule>> analyteRulesMap) {
-        Map<Test, List<Observation>> grouped = observations.stream()
-                .filter(obs -> obs.getAnalyte() != null && obs.getAnalyte().getParentTest() != null)
-                .collect(Collectors.groupingBy(obs -> obs.getAnalyte().getParentTest(), LinkedHashMap::new,
-                        Collectors.toList()));
+            Map<Integer, List<OrganizationAnalyteInterpretationRule>> analyteRulesMap,
+            List<ServiceRequestItem> srItems,
+            List<OrganizationTestAnalyteMapping> orgMappings,
+            Map<Integer, ServiceRequestTestRemark> remarksByTestId) {
+        Map<Test, List<Observation>> grouped = new LinkedHashMap<>();
+        for (Observation obs : observations) {
+            Test resolvedTest = ReportInterpretationHelper.resolveTestForObservation(obs, srItems, orgMappings);
+            if (resolvedTest != null) {
+                grouped.computeIfAbsent(resolvedTest, k -> new ArrayList<>()).add(obs);
+            }
+        }
 
         Map<Integer, String> packagePrefixMap = new HashMap<>();
-        if (serviceRequestItemRepository != null && serviceRequest != null) {
-            try {
-                List<ServiceRequestItem> items = serviceRequestItemRepository.findByServiceRequest(serviceRequest);
-                for (ServiceRequestItem item : items) {
-                    if (item.getTest() != null && item.getTestPackage() != null) {
-                        packagePrefixMap.put(item.getTest().getId(), "[" + item.getTestPackage().getPackageName() + "] ");
-                    }
-                }
-            } catch (Exception ignored) {}
+        for (ServiceRequestItem item : srItems) {
+            if (item.getTest() != null && item.getTestPackage() != null) {
+                packagePrefixMap.put(item.getTest().getId(), "[" + item.getTestPackage().getPackageName() + "] ");
+            }
         }
 
         List<TestGroup> groups = new ArrayList<>();
         for (Map.Entry<Test, List<Observation>> entry : grouped.entrySet()) {
             Test test = entry.getKey();
-            List<Observation> obsList = entry.getValue();
+            List<Observation> obsList = ReportInterpretationHelper.sortObservationsByMappingOrder(
+                    test, entry.getValue(), orgMappings);
 
             List<AnalyteResult> analytes = obsList.stream()
                     .map(obs -> buildAnalyteResult(obs, historyMap.getOrDefault(obs.getAnalyte().getId(), List.of()),
@@ -245,12 +295,32 @@ public class ReportDtoBuilder {
                     .toList();
 
             boolean hasAbnormal = analytes.stream().anyMatch(AnalyteResult::isAbnormal);
-            String interpretation = buildTestInterpretation(serviceRequest, test, obsList, testRulesMap);
+            List<OrganizationTestInterpretationRule> tRules = testRulesMap.getOrDefault(test.getId(), List.of());
+            ServiceRequestTestRemark manualRemark = remarksByTestId.get(test.getId());
+            InterpretationSummary structured = ReportInterpretationHelper.buildStructuredInterpretation(
+                    obsList, analytes, tRules, manualRemark);
+            String interpretation = buildLegacySummaryText(structured);
 
             String testDisplayName = packagePrefixMap.getOrDefault(test.getId(), "") + test.getTestName();
-            groups.add(new TestGroup(testDisplayName, analytes.size(), hasAbnormal, interpretation, analytes));
+            TestGroup group = new TestGroup(testDisplayName, analytes.size(), hasAbnormal, interpretation, analytes);
+            group.setStructuredInterpretation(structured);
+            groups.add(group);
         }
         return groups;
+    }
+
+    private String buildLegacySummaryText(InterpretationSummary structured) {
+        if (structured == null) return "";
+        if (structured.getItems() != null && !structured.getItems().isEmpty()) {
+            return structured.getItems().stream()
+                    .map(i -> i.getSummary() != null ? i.getSummary() : i.getTitle())
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.joining("; "));
+        }
+        if (structured.getPathologistRemark() != null && !structured.getPathologistRemark().isBlank()) {
+            return structured.getPathologistRemark();
+        }
+        return "";
     }
 
     private AnalyteResult buildAnalyteResult(Observation obs, List<Observation> history,
@@ -331,21 +401,8 @@ public class ReportDtoBuilder {
             String formattedValue) {
         if (rules == null || rules.isEmpty())
             return "";
-        StandardEvaluationContext context = new StandardEvaluationContext();
-        context.setVariable("val", obs.getValueNumeric());
-        context.setVariable("text", obs.getValueString());
-        context.setVariable("status", obs.getInterpretationCode());
-        context.setVariable("isAbnormal", !"N".equalsIgnoreCase(obs.getInterpretationCode()));
-
         return rules.stream()
-                .filter(rule -> {
-                    try {
-                        Expression exp = spelParser.parseExpression(rule.getConditionExpression());
-                        return Boolean.TRUE.equals(exp.getValue(context, Boolean.class));
-                    } catch (Exception e) {
-                        return false;
-                    }
-                })
+                .filter(rule -> ReportInterpretationHelper.matchesAnalyteRule(rule, obs))
                 .map(rule -> rule.getAutoComment() != null ? rule.getAutoComment() : rule.getClassification())
                 .filter(Objects::nonNull)
                 .map(comment -> comment.replace("<result-value>", formattedValue).replace("<result value>",

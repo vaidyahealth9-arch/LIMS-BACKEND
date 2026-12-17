@@ -57,6 +57,7 @@ class BillingServiceTest {
     @Mock private AesGcmEncryptionUtil aesGcmEncryptionUtil;
     @Mock private IdentifierGenerationService identifierGenerationService;
     @Mock private BillLineItemRepository billLineItemRepository;
+    @Mock private ActivityAuditService activityAuditService;
 
     private Organization org;
     private Patient patient;

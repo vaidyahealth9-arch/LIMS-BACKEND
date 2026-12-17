@@ -340,6 +340,22 @@
     .interpretation-box p { color: #334155; font-size: 10px; line-height: 1.6; }
     .patient-smart .interpretation-box p { color: #1e3a8a; }
     .interpretation-title { font-weight: 800; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.05em; font-size: 9px; }
+    .interp-normal { background: #f8fafc; border-left: 4px solid #16a34a; }
+    .interp-borderline { background: #fffbeb; border-left: 4px solid #d97706; }
+    .interp-critical { background: #fef2f2; border-left: 4px solid #dc2626; }
+    .interp-header-row { display: table; width: 100%; margin-bottom: 6px; }
+    .interp-header-left { display: table-cell; vertical-align: middle; }
+    .interp-header-right { display: table-cell; text-align: right; vertical-align: middle; }
+    .interp-badge { font-size: 7.5px; font-weight: 800; text-transform: uppercase; padding: 2px 6px; border-radius: 9999px; letter-spacing: 0.04em; }
+    .interp-badge-normal { background: #dcfce7; color: #166534; }
+    .interp-badge-borderline { background: #fef3c7; color: #92400e; }
+    .interp-badge-critical { background: #fee2e2; color: #991b1b; }
+    .interp-remark { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 10px; margin-bottom: 8px; }
+    .interp-remark-label { font-size: 8px; font-weight: 800; color: #1e293b; text-transform: uppercase; margin-bottom: 2px; }
+    .interp-item { margin-bottom: 6px; }
+    .interp-item-title { font-size: 9.5px; font-weight: 800; color: #0f172a; margin-bottom: 2px; }
+    .interp-reasons { margin: 2px 0 4px 14px; padding: 0; font-size: 9px; color: #334155; line-height: 1.45; }
+    .interp-next { font-size: 9px; color: #1e293b; margin-top: 2px; }
 
     /* DOCTOR SIGNATURE */
     .signature-grid {
@@ -543,8 +559,64 @@
         </tbody>
       </table>
 
-      <!-- INTERPRETATION -->
-      <div th:if="${!#strings.isEmpty(group.interpretation) or group.analytes.?[interpretation != null and interpretation != ''].size() > 0}" class="interpretation-box avoid-break">
+      <!-- INTERPRETATION (Structured 1+2+4) -->
+      <div th:if="${group.structuredInterpretation != null and group.structuredInterpretation.hasContent()}"
+           class="interpretation-box avoid-break"
+           th:classappend="${group.structuredInterpretation.severity == 'CRITICAL'} ? 'interp-critical' : (${group.structuredInterpretation.severity == 'BORDERLINE'} ? 'interp-borderline' : 'interp-normal')">
+        <div class="interp-header-row">
+          <div class="interp-header-left">
+            <span class="interpretation-title c-slate-500" style="margin-bottom: 0;">Clinical Interpretation</span>
+          </div>
+          <div class="interp-header-right">
+            <span class="interp-badge"
+                  th:classappend="${group.structuredInterpretation.severity == 'CRITICAL'} ? 'interp-badge-critical' : (${group.structuredInterpretation.severity == 'BORDERLINE'} ? 'interp-badge-borderline' : 'interp-badge-normal')"
+                  th:text="${group.structuredInterpretation.severityLabel}">Normal</span>
+          </div>
+        </div>
+
+        <!-- Pathologist / Lab Remark -->
+        <div th:if="${!#strings.isEmpty(group.structuredInterpretation.pathologistRemark)}" class="interp-remark">
+          <p class="interp-remark-label">
+            Pathologist / Lab Remark
+            <span th:if="${!#strings.isEmpty(group.structuredInterpretation.remarkAuthor)}"
+                  style="font-weight: 600; color: #64748b; text-transform: none;"
+                  th:text="'(' + ${group.structuredInterpretation.remarkAuthor} + ')'"></span>
+          </p>
+          <p style="font-size: 9.5px; color: #0f172a;" th:text="${group.structuredInterpretation.pathologistRemark}">Manual remark</p>
+        </div>
+
+        <!-- Structured Rule Findings -->
+        <div th:each="item : ${group.structuredInterpretation.items}" class="interp-item">
+          <p class="interp-item-title" th:if="${!#strings.isEmpty(item.title)}" th:text="${item.title}">Finding Title</p>
+          <p th:if="${!#strings.isEmpty(item.summary)}" style="margin-bottom: 2px;">
+            <strong style="color: #0f172a;">Key Finding:</strong>
+            <span th:text="${item.summary}">Summary</span>
+          </p>
+          <div th:if="${item.reasons != null and !item.reasons.isEmpty()}">
+            <p style="font-size: 9px; font-weight: 700; color: #334155; margin-bottom: 1px;">Possible Reasons:</p>
+            <ul class="interp-reasons">
+              <li th:each="reason : ${item.reasons}" th:text="${reason}">Reason</li>
+            </ul>
+          </div>
+          <p th:if="${!#strings.isEmpty(item.nextSteps)}" class="interp-next">
+            <strong style="color: #0f172a;">Suggested Next Steps:</strong>
+            <span th:text="${item.nextSteps}">Next steps</span>
+          </p>
+        </div>
+
+        <!-- Analyte-Level Notes (with value + status inline) -->
+        <div th:if="${group.structuredInterpretation.analyteNotes != null and !group.structuredInterpretation.analyteNotes.isEmpty()}"
+             style="margin-top: 6px; border-top: 1px dashed #cbd5e1; padding-top: 5px;">
+          <div th:each="anote : ${group.structuredInterpretation.analyteNotes}" style="margin-top: 3px;">
+            <span style="font-weight: 800; color: #334155; text-transform: uppercase; font-size: 7.5px;"
+                  th:text="${anote.analyteName} + ' (' + ${anote.value} + (${!#strings.isEmpty(anote.unit)} ? ' ' + ${anote.unit} : '') + ' • ' + ${anote.status} + '): '">ANALYTE: </span>
+            <span style="font-size: 8.5px; color: #475569;" th:text="${anote.note}">Note text</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- LEGACY INTERPRETATION FALLBACK -->
+      <div th:if="${group.structuredInterpretation == null and (!#strings.isEmpty(group.interpretation) or group.analytes.?[interpretation != null and interpretation != ''].size() > 0)}" class="interpretation-box avoid-break">
         <p class="interpretation-title c-slate-500">Clinical Interpretation</p>
         
         <!-- Panel Level Interpretation -->

@@ -16,6 +16,9 @@ public class ObservationUpdateRequest {
     @Size(max = 2000, message = "Comments cannot exceed 2000 characters")
     private String comments;
 
+    @Size(max = 100)
+    private String clinicalPhase;
+
     @Size(max = 255, message = "Coded value cannot exceed 255 characters")
     private String valueCode;
 
@@ -41,6 +44,9 @@ public class ObservationUpdateRequest {
 
     public String getComments() { return comments; }
     public void setComments(String comments) { this.comments = comments; }
+
+    public String getClinicalPhase() { return clinicalPhase; }
+    public void setClinicalPhase(String clinicalPhase) { this.clinicalPhase = clinicalPhase; }
 
     public String getValueCode() { return valueCode; }
     public void setValueCode(String valueCode) { this.valueCode = valueCode; }

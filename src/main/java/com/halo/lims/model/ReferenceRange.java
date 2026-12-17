@@ -24,6 +24,25 @@ public class ReferenceRange {
     @JoinColumn(name = "analyte_id", nullable = false)
     private TestAnalyte analyte; // FK to the specific analyte
 
+    @Column(name = "organization_id")
+    private Integer organizationId; // NULL = Global default, non-null = Lab override
+
+    @Builder.Default
+    @Column(name = "range_type", nullable = false, length = 30)
+    private String rangeType = "NUMERIC_RANGE";
+
+    @Column(name = "condition_label", length = 100)
+    private String conditionLabel;
+
+    @Column(name = "tiers_json", columnDefinition = "TEXT")
+    private String tiersJson;
+
+    @Column(name = "titer_threshold")
+    private Integer titerThreshold;
+
+    @Column(name = "expected_text", length = 255)
+    private String expectedText;
+
     @Column(length = 10)
     private String gender; // "male", "female", "other", "unknown", NULL for all
 
@@ -71,6 +90,24 @@ public class ReferenceRange {
 
     public TestAnalyte getAnalyte() { return analyte; }
     public void setAnalyte(TestAnalyte analyte) { this.analyte = analyte; }
+
+    public Integer getOrganizationId() { return organizationId; }
+    public void setOrganizationId(Integer organizationId) { this.organizationId = organizationId; }
+
+    public String getRangeType() { return rangeType; }
+    public void setRangeType(String rangeType) { this.rangeType = rangeType; }
+
+    public String getConditionLabel() { return conditionLabel; }
+    public void setConditionLabel(String conditionLabel) { this.conditionLabel = conditionLabel; }
+
+    public String getTiersJson() { return tiersJson; }
+    public void setTiersJson(String tiersJson) { this.tiersJson = tiersJson; }
+
+    public Integer getTiterThreshold() { return titerThreshold; }
+    public void setTiterThreshold(Integer titerThreshold) { this.titerThreshold = titerThreshold; }
+
+    public String getExpectedText() { return expectedText; }
+    public void setExpectedText(String expectedText) { this.expectedText = expectedText; }
 
     public String getGender() { return gender; }
     public void setGender(String gender) { this.gender = gender; }

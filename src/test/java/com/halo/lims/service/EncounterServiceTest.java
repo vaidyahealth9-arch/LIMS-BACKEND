@@ -58,6 +58,7 @@ class EncounterServiceTest {
     @Mock private ReportService reportService;
     @Mock private IdentifierGenerationService identifierGenerationService;
     @Mock private ReferringDoctorRepository referringDoctorRepository;
+    @Mock private ActivityAuditService activityAuditService;
 
     @BeforeEach
     void setUp() {

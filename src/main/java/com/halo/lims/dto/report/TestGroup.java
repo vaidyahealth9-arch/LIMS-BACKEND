@@ -7,6 +7,7 @@ public class TestGroup {
     private int analyteCount;
     private boolean hasAbnormalResults;
     private String interpretation;
+    private InterpretationSummary structuredInterpretation;
     private List<AnalyteResult> analytes;
 
     public TestGroup() {}
@@ -36,6 +37,9 @@ public class TestGroup {
     public String getInterpretation() { return interpretation; }
     public void setInterpretation(String interpretation) { this.interpretation = interpretation; }
 
+    public InterpretationSummary getStructuredInterpretation() { return structuredInterpretation; }
+    public void setStructuredInterpretation(InterpretationSummary structuredInterpretation) { this.structuredInterpretation = structuredInterpretation; }
+
     public List<AnalyteResult> getAnalytes() { return analytes; }
     public void setAnalytes(List<AnalyteResult> analytes) { this.analytes = analytes; }
 
@@ -51,16 +55,20 @@ public class TestGroup {
         private int analyteCount;
         private boolean hasAbnormalResults;
         private String interpretation;
+        private InterpretationSummary structuredInterpretation;
         private List<AnalyteResult> analytes;
 
         public TestGroupBuilder testName(String testName) { this.testName = testName; return this; }
         public TestGroupBuilder analyteCount(int analyteCount) { this.analyteCount = analyteCount; return this; }
         public TestGroupBuilder hasAbnormalResults(boolean hasAbnormalResults) { this.hasAbnormalResults = hasAbnormalResults; return this; }
         public TestGroupBuilder interpretation(String interpretation) { this.interpretation = interpretation; return this; }
+        public TestGroupBuilder structuredInterpretation(InterpretationSummary structuredInterpretation) { this.structuredInterpretation = structuredInterpretation; return this; }
         public TestGroupBuilder analytes(List<AnalyteResult> analytes) { this.analytes = analytes; return this; }
 
         public TestGroup build() {
-            return new TestGroup(testName, analyteCount, hasAbnormalResults, interpretation, analytes);
+            TestGroup group = new TestGroup(testName, analyteCount, hasAbnormalResults, interpretation, analytes);
+            group.setStructuredInterpretation(structuredInterpretation);
+            return group;
         }
     }
 }

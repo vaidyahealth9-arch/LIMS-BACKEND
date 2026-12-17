@@ -2,10 +2,18 @@ package com.halo.lims.dto.test;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 public class ReferenceRangeResponse {
     private Integer id;
     private Integer analyteId;
+    private Integer organizationId;
+    private String rangeSource; // "Global" or "Organization"
+    private String rangeType;
+    private String conditionLabel;
+    private List<RangeTierDto> tiers;
+    private Integer titerThreshold;
+    private String expectedText;
     private String analyteCode;
     private String analyteName;
     private String gender;
@@ -75,4 +83,25 @@ public class ReferenceRangeResponse {
 
     public OffsetDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(OffsetDateTime updatedAt) { this.updatedAt = updatedAt; }
+
+    public Integer getOrganizationId() { return organizationId; }
+    public void setOrganizationId(Integer organizationId) { this.organizationId = organizationId; }
+
+    public String getRangeSource() { return rangeSource; }
+    public void setRangeSource(String rangeSource) { this.rangeSource = rangeSource; }
+
+    public String getRangeType() { return rangeType; }
+    public void setRangeType(String rangeType) { this.rangeType = rangeType; }
+
+    public String getConditionLabel() { return conditionLabel; }
+    public void setConditionLabel(String conditionLabel) { this.conditionLabel = conditionLabel; }
+
+    public List<RangeTierDto> getTiers() { return tiers; }
+    public void setTiers(List<RangeTierDto> tiers) { this.tiers = tiers; }
+
+    public Integer getTiterThreshold() { return titerThreshold; }
+    public void setTiterThreshold(Integer titerThreshold) { this.titerThreshold = titerThreshold; }
+
+    public String getExpectedText() { return expectedText; }
+    public void setExpectedText(String expectedText) { this.expectedText = expectedText; }
 }
