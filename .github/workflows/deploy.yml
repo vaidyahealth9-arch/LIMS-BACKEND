@@ -68,6 +68,7 @@ jobs:
             echo "JWT_SECRET_NAME=lims-jwt-secret-prod" >> $GITHUB_ENV
             echo "CORS_ORIGINS=https://lims.vaidyahealth.com,https://vaidya-lims-prod-web.web.app,https://vaidya-lims-prod.web.app,https://lims-web-prod-gvicxvmhxa-el.a.run.app,https://lims-web-prod-725434469601.asia-south1.run.app" >> $GITHUB_ENV
             echo "PHR_URL=https://api.phr.vaidyahealth.com" >> $GITHUB_ENV
+            echo "PHR_WEB_URL=https://phr.vaidyahealth.com" >> $GITHUB_ENV
             echo "LIMS_URL=https://api.lims.vaidyahealth.com" >> $GITHUB_ENV
             echo "ALLOWED_SAS=sa-phr-backend-prod@vaidya-phr.iam.gserviceaccount.com" >> $GITHUB_ENV
             echo "MIN_INSTANCES=1" >> $GITHUB_ENV
@@ -84,6 +85,7 @@ jobs:
             echo "JWT_SECRET_NAME=lims-jwt-secret-dev" >> $GITHUB_ENV
             echo "CORS_ORIGINS=https://dev.lims.vaidyahealth.com,https://vaidya-lims-dev-web.web.app,https://vaidya-lims-dev.web.app,https://lims-web-dev-gvicxvmhxa-el.a.run.app,https://lims-web-dev-725434469601.asia-south1.run.app" >> $GITHUB_ENV
             echo "PHR_URL=https://dev-api.phr.vaidyahealth.com" >> $GITHUB_ENV
+            echo "PHR_WEB_URL=https://dev.phr.vaidyahealth.com" >> $GITHUB_ENV
             echo "LIMS_URL=https://dev-api.lims.vaidyahealth.com" >> $GITHUB_ENV
             echo "ALLOWED_SAS=sa-phr-backend-dev@vaidya-phr.iam.gserviceaccount.com" >> $GITHUB_ENV
             echo "MIN_INSTANCES=0" >> $GITHUB_ENV
@@ -131,5 +133,5 @@ jobs:
             --concurrency=40 \
             --timeout=300 \
             --add-cloudsql-instances=${{ env.DB_INSTANCE }} \
-            --set-env-vars="^;^SPRING_PROFILES_ACTIVE=prod;SPRING_CLOUD_GCP_PROJECT_ID=${{ env.PROJECT_ID }};SPRING_CLOUD_GCP_SQL_INSTANCE_CONNECTION_NAME=${{ env.DB_INSTANCE }};SPRING_JPA_HIBERNATE_DDL_AUTO=validate;SPRING_FLYWAY_ENABLED=true;ENCRYPTION_KEY_NAME=${{ env.ENCRYPTION_KEY_NAME }};SERVER_ADDRESS=0.0.0.0;SERVER_PORT=8080;GCS_BUCKET_NAME=${{ env.BUCKET_NAME }};REPORT_STORAGE_PROVIDER=gcs;DB_USERNAME=postgres;DB_NAME=lims;INTERNAL_AUTH_MODE=oidc;INTERNAL_ALLOWED_SERVICE_ACCOUNTS=${{ env.ALLOWED_SAS }};CORS_ALLOWED_ORIGIN_PATTERNS=${{ env.CORS_ORIGINS }};PHR_SERVICE_URL_CLOUD=${{ env.PHR_URL }};LIMS_SERVICE_URL_CLOUD=${{ env.LIMS_URL }}" \
+            --set-env-vars="^;^SPRING_PROFILES_ACTIVE=prod;SPRING_CLOUD_GCP_PROJECT_ID=${{ env.PROJECT_ID }};SPRING_CLOUD_GCP_SQL_INSTANCE_CONNECTION_NAME=${{ env.DB_INSTANCE }};SPRING_JPA_HIBERNATE_DDL_AUTO=validate;SPRING_FLYWAY_ENABLED=true;ENCRYPTION_KEY_NAME=${{ env.ENCRYPTION_KEY_NAME }};SERVER_ADDRESS=0.0.0.0;SERVER_PORT=8080;GCS_BUCKET_NAME=${{ env.BUCKET_NAME }};REPORT_STORAGE_PROVIDER=gcs;DB_USERNAME=postgres;DB_NAME=lims;INTERNAL_AUTH_MODE=oidc;INTERNAL_ALLOWED_SERVICE_ACCOUNTS=${{ env.ALLOWED_SAS }};CORS_ALLOWED_ORIGIN_PATTERNS=${{ env.CORS_ORIGINS }};PHR_SERVICE_URL_CLOUD=${{ env.PHR_URL }};LIMS_SERVICE_URL_CLOUD=${{ env.LIMS_URL }};PHR_WEB_URL=${{ env.PHR_WEB_URL }}" \
             --set-secrets="DB_PASSWORD=${{ env.DB_SECRET }}:latest,JWT_SECRET=${{ env.JWT_SECRET_NAME }}:latest"
