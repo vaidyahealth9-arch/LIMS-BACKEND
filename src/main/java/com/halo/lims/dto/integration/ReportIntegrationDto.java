@@ -13,4 +13,5 @@ public class ReportIntegrationDto {
     public String relationship;
     public Boolean isDependent;
     public String reportGcsUrl;
+    public String labName;
 }
