@@ -6,6 +6,7 @@ import com.google.auth.oauth2.GoogleCredentials;
 import com.google.auth.oauth2.IdTokenCredentials;
 import com.google.auth.oauth2.IdTokenProvider;
 import com.halo.lims.dto.patient.PatientRegistrationResponse;
+import com.halo.lims.dto.patient.PhrProfileSummaryDto;
 import com.halo.lims.model.Patient;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.slf4j.Logger;
@@ -24,6 +25,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
@@ -233,7 +236,34 @@ public class PhrInternalClient {
         response.setCity(readText(root, "city"));
         response.setState(readText(root, "state"));
         response.setPostalCode(readText(root, "postal_code", "postalCode"));
+        response.setProfiles(readProfiles(root.get("profiles")));
         return response;
+    }
+
+    private List<PhrProfileSummaryDto> readProfiles(JsonNode profilesNode) {
+        if (profilesNode == null || !profilesNode.isArray()) {
+            return null;
+        }
+        List<PhrProfileSummaryDto> profiles = new ArrayList<>();
+        for (JsonNode item : profilesNode) {
+            if (item == null || !item.isObject()) {
+                continue;
+            }
+            PhrProfileSummaryDto dto = new PhrProfileSummaryDto();
+            dto.setId(readText(item, "id"));
+            dto.setFullName(readText(item, "full_name", "fullName"));
+            dto.setRelationship(readText(item, "relationship"));
+            JsonNode isPrimaryNode = item.get("is_primary");
+            if (isPrimaryNode == null) {
+                isPrimaryNode = item.get("isPrimary");
+            }
+            dto.setIsPrimary(isPrimaryNode != null && isPrimaryNode.isBoolean() && isPrimaryNode.booleanValue());
+            dto.setDateOfBirth(readDate(item, "date_of_birth", "dateOfBirth"));
+            dto.setGender(readText(item, "gender"));
+            dto.setBloodGroup(readText(item, "blood_group", "bloodGroup"));
+            profiles.add(dto);
+        }
+        return profiles;
     }
 
     private Integer readInt(JsonNode root, String fieldName) {

@@ -2,6 +2,7 @@ package com.halo.lims.dto.patient;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 public class PatientRegistrationResponse {
     private Integer id;
@@ -25,6 +26,7 @@ public class PatientRegistrationResponse {
     private String postalCode;
     private String relationship;
     private Boolean isDependent;
+    private List<PhrProfileSummaryDto> profiles;
 
     public PatientRegistrationResponse() {}
 
@@ -117,6 +119,9 @@ public class PatientRegistrationResponse {
 
     public Boolean getIsDependent() { return isDependent; }
     public void setIsDependent(Boolean isDependent) { this.isDependent = isDependent; }
+
+    public List<PhrProfileSummaryDto> getProfiles() { return profiles; }
+    public void setProfiles(List<PhrProfileSummaryDto> profiles) { this.profiles = profiles; }
 
     public static class PatientRegistrationResponseBuilder {
         private Integer id;

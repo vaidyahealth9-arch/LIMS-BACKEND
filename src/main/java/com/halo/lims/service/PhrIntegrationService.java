@@ -100,6 +100,9 @@ public class PhrIntegrationService {
                 dto.relationship = patient.getRelationship();
                 dto.isDependent = patient.getIsDependent();
                 dto.reportGcsUrl = report != null ? report.getReportGcsUrl() : null;
+                if (req.getEncounter() != null && req.getEncounter().getServiceProvider() != null) {
+                    dto.labName = req.getEncounter().getServiceProvider().getOrganizationName();
+                }
                 dto.tests = items.stream()
                         .filter(item -> item.getTest() != null)
                         .map(item -> item.getTest().getTestName())
