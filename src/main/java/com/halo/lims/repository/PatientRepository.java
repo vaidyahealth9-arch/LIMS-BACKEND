@@ -35,4 +35,6 @@ public interface PatientRepository extends JpaRepository<Patient, Integer>, org.
     Optional<Patient> findByLocalMrnValueAndOrganization(String localMrnValue, Organization organization);
 
     List<Patient> findByContactPhoneNormalized(String contactPhoneNormalized);
+
+    List<Patient> findByOrganizationIdAndContactPhoneNormalized(Integer organizationId, String contactPhoneNormalized);
 }

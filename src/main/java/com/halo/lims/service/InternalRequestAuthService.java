@@ -128,7 +128,11 @@ public class InternalRequestAuthService {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Service account email missing in token");
             }
 
-            if (!allowedServiceAccounts.isEmpty() && !allowedServiceAccounts.contains(callerEmail)) {
+            if (allowedServiceAccounts.isEmpty()) {
+                log.error("Internal OIDC allowlist (app.internal.allowed-service-accounts) is empty; denying caller {}", callerEmail);
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Internal service allowlist is not configured");
+            }
+            if (!allowedServiceAccounts.contains(callerEmail)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Service account not allowed");
             }
         } catch (ResponseStatusException ex) {

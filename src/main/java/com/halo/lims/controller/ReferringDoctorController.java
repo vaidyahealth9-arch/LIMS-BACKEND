@@ -51,7 +51,7 @@ public class ReferringDoctorController {
     }
 
     @PostMapping("/{id}/payouts")
-    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'ACCOUNTANT', 'SUPER_ADMIN') and @securityService.isUserInOrganization(#organizationId)")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or (hasAnyRole('ADMIN', 'RECEPTIONIST', 'ACCOUNTANT') and @securityService.isUserInOrganization(#organizationId))")
     public ResponseEntity<ReferralPayoutResponse> recordPayout(
             @PathVariable Long id,
             @RequestParam Integer organizationId,
@@ -73,6 +73,7 @@ public class ReferringDoctorController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ReferringDoctorSummaryResponse> updateDoctor(
             @PathVariable Long id,
             @RequestBody Map<String, Object> body) {
@@ -80,6 +81,7 @@ public class ReferringDoctorController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Void> deleteDoctor(@PathVariable Long id) {
         referringDoctorService.deleteDoctor(id);
         return ResponseEntity.noContent().build();

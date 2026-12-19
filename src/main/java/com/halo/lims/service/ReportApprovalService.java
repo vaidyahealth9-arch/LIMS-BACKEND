@@ -149,10 +149,11 @@ public class ReportApprovalService {
         String normRep = localReportValue.replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ENGLISH);
         if (normRep.length() > 12) normRep = normRep.substring(0, 12);
 
-        String ulr = "TC" + normOrg + normRep + "F";
-        String accQr = "https://nabl-india.org/accreditation/scope?lab=" + normOrg;
-        String intQr = String.format("ULR:%s|SR:%s|REP:%s|AT:%s",
-                ulr, serviceRequest.getLocalOrderValue(), localReportValue,
+        // Do not fabricate an unverified NABL ULR or nabl-india.org URL when accreditation is not configured in DB
+        String ulr = normOrg + "-" + normRep;
+        String accQr = "";
+        String intQr = String.format("ORG:%s|SR:%s|REP:%s|AT:%s",
+                normOrg, serviceRequest.getLocalOrderValue(), localReportValue,
                 approvedAt != null ? approvedAt.toString() : "PENDING");
 
         return new ReportMetadata(ulr, accQr, intQr);

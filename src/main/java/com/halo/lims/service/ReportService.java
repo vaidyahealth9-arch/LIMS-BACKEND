@@ -5,6 +5,7 @@ import com.halo.lims.dto.report.*;
 import com.halo.lims.dto.report.ReportPdfDeletionResponse;
 import com.halo.lims.model.*;
 import com.halo.lims.repository.*;
+import com.halo.lims.security.SecurityService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -45,6 +46,7 @@ public class ReportService {
     private final ReportStorageService reportStorageService;
     private final IdentifierGenerationService identifierGenerationService;
     private final ActivityAuditService activityAuditService;
+    private final SecurityService securityService;
 
     public ReportService(
             ServiceRequestRepository serviceRequestRepository,
@@ -56,7 +58,8 @@ public class ReportService {
             ReportCacheService reportCacheService,
             ReportStorageService reportStorageService,
             IdentifierGenerationService identifierGenerationService,
-            ActivityAuditService activityAuditService) {
+            ActivityAuditService activityAuditService,
+            SecurityService securityService) {
         this.serviceRequestRepository = serviceRequestRepository;
         this.diagnosticReportRepository = diagnosticReportRepository;
         this.observationRepository = observationRepository;
@@ -67,6 +70,7 @@ public class ReportService {
         this.reportStorageService = reportStorageService;
         this.identifierGenerationService = identifierGenerationService;
         this.activityAuditService = activityAuditService;
+        this.securityService = securityService;
     }
 
     // -------------------------------------------------------------------------
@@ -225,7 +229,11 @@ public class ReportService {
         }
         DiagnosticReport diagnosticReport = diagnosticReportRepository.findByLocalReportValue(localReportValue)
                 .orElseThrow(() -> new RuntimeException("Diagnostic report not found for value: " + localReportValue));
-        return getStoredOrGeneratedPdfReport(diagnosticReport.getServiceRequest().getId(), withHeader, reportType);
+        Integer serviceRequestId = diagnosticReport.getServiceRequest().getId();
+        if (!securityService.canAccessServiceRequest(serviceRequestId)) {
+            throw new org.springframework.security.access.AccessDeniedException("Access denied to report: " + localReportValue);
+        }
+        return getStoredOrGeneratedPdfReport(serviceRequestId, withHeader, reportType);
     }
 
     @Transactional

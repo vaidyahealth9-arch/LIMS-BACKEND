@@ -2,10 +2,13 @@ package com.halo.lims.service;
 
 import com.halo.lims.dto.billing.BillResponse;
 import com.halo.lims.dto.patient.PatientExportRowDto;
+import com.halo.lims.model.Organization;
 import com.halo.lims.model.Patient;
 import com.halo.lims.model.Bill;
+import com.halo.lims.repository.OrganizationRepository;
 import com.halo.lims.repository.PatientRepository;
 import com.halo.lims.repository.BillRepository;
+import com.halo.lims.security.SecurityService;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -38,16 +41,26 @@ public class ExcelService {
     private final PatientRepository patientRepository;
     private final BillRepository billRepository;
     private final BillingService billingService;
+    private final OrganizationRepository organizationRepository;
+    private final SecurityService securityService;
 
-    public ExcelService(PatientRepository patientRepository, BillRepository billRepository, BillingService billingService) {
+    public ExcelService(PatientRepository patientRepository, BillRepository billRepository, BillingService billingService, OrganizationRepository organizationRepository, SecurityService securityService) {
         this.patientRepository = patientRepository;
         this.billRepository = billRepository;
         this.billingService = billingService;
+        this.organizationRepository = organizationRepository;
+        this.securityService = securityService;
     }
 
     public void importPatients(MultipartFile file) {
-        try {
-            Workbook workbook = new XSSFWorkbook(file.getInputStream());
+        Integer orgId = securityService.getCurrentOrganizationId();
+        if (orgId == null) {
+            throw new IllegalStateException("No authenticated organization context for patient import");
+        }
+        Organization organization = organizationRepository.findById(orgId)
+                .orElseThrow(() -> new IllegalArgumentException("Organization not found: " + orgId));
+
+        try (Workbook workbook = new XSSFWorkbook(file.getInputStream())) {
             Sheet sheet = workbook.getSheetAt(0);
             Iterator<Row> rows = sheet.iterator();
 
@@ -69,6 +82,7 @@ public class ExcelService {
 
                 try {
                     Patient patient = new Patient();
+                    patient.setOrganization(organization);
                     patient.setFirstName(getStringCellValue(currentRow.getCell(columnMap.get("First Name"))));
                     patient.setLastName(getStringCellValue(currentRow.getCell(columnMap.get("Last Name"))));
                     patient.setGender(getStringCellValue(currentRow.getCell(columnMap.get("Gender"))));
@@ -85,8 +99,6 @@ public class ExcelService {
             }
 
             patientRepository.saveAll(patients);
-
-            workbook.close();
         } catch (IOException e) {
             throw new RuntimeException("fail to parse Excel file: " + e.getMessage());
         }

@@ -175,8 +175,10 @@ public class BillingService {
 
         // Apply discount
         BigDecimal discountPercentage = request.getDiscountPercentage() != null ? request.getDiscountPercentage() : BigDecimal.ZERO;
-        BigDecimal discountFactor = discountPercentage.divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
-        BigDecimal discountAmount = totalAmount.multiply(discountFactor).setScale(2, RoundingMode.HALF_UP);
+        if (discountPercentage.compareTo(BigDecimal.ZERO) < 0 || discountPercentage.compareTo(new BigDecimal("100")) > 0) {
+            throw new IllegalArgumentException("Discount percentage must be between 0 and 100.");
+        }
+        BigDecimal discountAmount = totalAmount.multiply(discountPercentage).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
         BigDecimal netAmount = totalAmount.subtract(discountAmount).setScale(2, RoundingMode.HALF_UP);
 
         BigDecimal initialPaidAmount;
@@ -240,7 +242,7 @@ public class BillingService {
             }
             billLineItemRepository.saveAll(snapshotLineItems);
         }
-        if (initialPaidAmount.compareTo(BigDecimal.ZERO) > 0) {
+        if (!updatingExistingBill && initialPaidAmount.compareTo(BigDecimal.ZERO) > 0) {
             recordBillPaymentTransaction(savedBill, initialPaidAmount, paymentMethod, paymentDate, request.getNotes());
         }
         boolean hasDiscount = savedBill.getDiscountAmount() != null && savedBill.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0;
@@ -399,15 +401,22 @@ public class BillingService {
         }
         
         BigDecimal discountPercentage = bill.getDiscountPercentage() != null ? bill.getDiscountPercentage() : BigDecimal.ZERO;
-        BigDecimal discountFactor = discountPercentage.divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
-        BigDecimal discountAmount = newTotalAmount.multiply(discountFactor).setScale(2, RoundingMode.HALF_UP);
+        if (discountPercentage.compareTo(BigDecimal.ZERO) < 0 || discountPercentage.compareTo(new BigDecimal("100")) > 0) {
+            discountPercentage = BigDecimal.ZERO;
+        }
+        BigDecimal discountAmount = newTotalAmount.multiply(discountPercentage).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
         BigDecimal newNetAmount = newTotalAmount.subtract(discountAmount).setScale(2, RoundingMode.HALF_UP);
-        
+
+        BigDecimal paidAmount = bill.getPaidAmount() != null ? bill.getPaidAmount() : BigDecimal.ZERO;
+        if (paidAmount.compareTo(newNetAmount) > 0) {
+            throw new IllegalStateException("Existing paid amount exceeds the recalculated net amount. Please process a refund before removing paid items.");
+        }
+
         bill.setTotalAmount(newTotalAmount);
         bill.setDiscountAmount(discountAmount);
         bill.setNetAmount(newNetAmount);
-        
-        BigDecimal newDueAmount = newNetAmount.subtract(bill.getPaidAmount()).setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal newDueAmount = newNetAmount.subtract(paidAmount).setScale(2, RoundingMode.HALF_UP);
         bill.setDueAmount(newDueAmount);
         
         if (newDueAmount.compareTo(BigDecimal.ZERO) <= 0) {
@@ -683,8 +692,8 @@ public class BillingService {
         response.setPatientId(bill.getPatient().getId());
         response.setPatientMrn(bill.getPatient().getLocalMrnValue());
         response.setPatientName(bill.getPatient().getFirstName() + " " + bill.getPatient().getLastName());
-        // Decrypt contact phone for response
-        response.setPatientContactPhone(aesGcmEncryptionUtil.decrypt(bill.getPatient().getContactPhone()));
+        // Patient.contactPhone is already decrypted by JPA converter (JpaConverterJsonCipher)
+        response.setPatientContactPhone(bill.getPatient().getContactPhone());
 
         response.setOrganizationId(bill.getOrganization().getId());
         response.setOrganizationName(bill.getOrganization().getOrganizationName());

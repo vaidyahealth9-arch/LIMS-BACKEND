@@ -93,12 +93,12 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Unhandled RuntimeException: {}", ex.getMessage(), ex);
-        String message = ex.getMessage() != null ? ex.getMessage() : "An unexpected error occurred";
-
         HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
         String msg = ex.getMessage() != null ? ex.getMessage().toLowerCase() : "";
+        String message = "An unexpected error occurred";
         if (msg.contains("not found")) {
             status = HttpStatus.NOT_FOUND;
+            message = ex.getMessage() != null ? ex.getMessage() : "Requested resource not found";
         }
 
         ApiErrorResponse response = buildErrorResponse(status, message, request, null);
@@ -154,9 +154,9 @@ public class GlobalExceptionHandler {
             message = "Operation failed because a record with the same unique value already exists. Please review duplicate IDs/codes and try again.";
         } else if (normalizedMessage.contains("foreign key") || normalizedMessage.contains("is still referenced")) {
             message = "Operation failed due to related records. Please remove dependencies first.";
-        } else if (rawMessage != null && !rawMessage.isBlank()) {
-            message = "Operation failed due to data integrity constraints: " + rawMessage;
         } else {
+            org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class)
+                    .warn("DataIntegrityViolationException: {}", rawMessage);
             message = "Operation failed due to data integrity constraints.";
         }
         ApiErrorResponse response = buildErrorResponse(HttpStatus.CONFLICT, message, request, fieldErrors);
@@ -171,7 +171,7 @@ public class GlobalExceptionHandler {
         org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Unhandled Exception: {}", ex.getMessage(), ex);
         ApiErrorResponse response = buildErrorResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
-                ex.getMessage() != null ? ex.getMessage() : "An unexpected error occurred",
+                "An unexpected error occurred. Please try again or contact support.",
                 request,
                 null
         );

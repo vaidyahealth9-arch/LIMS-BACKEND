@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * A simple rate limiting filter for auth endpoints using Caffeine cache.
- * Limits requests to 10 per minute per IP.
+ * Limits requests to 20 per minute per IP.
  */
 @Component
 public class RateLimitingFilter extends OncePerRequestFilter {
@@ -26,6 +26,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     public RateLimitingFilter() {
         this.requestCounts = Caffeine.newBuilder()
+                .maximumSize(10_000)
                 .expireAfterWrite(1, TimeUnit.MINUTES)
                 .build();
     }
@@ -53,9 +54,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     private String getClientIP(HttpServletRequest request) {
         String xfHeader = request.getHeader("X-Forwarded-For");
-        if (xfHeader == null) {
+        if (xfHeader == null || xfHeader.isBlank()) {
             return request.getRemoteAddr();
         }
-        return xfHeader.split(",")[0];
+        String[] parts = xfHeader.split(",");
+        String candidate = parts[parts.length - 1].trim();
+        return candidate.isEmpty() ? request.getRemoteAddr() : candidate;
     }
 }

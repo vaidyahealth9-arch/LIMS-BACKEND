@@ -7,8 +7,10 @@ import com.google.auth.oauth2.IdTokenCredentials;
 import com.google.auth.oauth2.IdTokenProvider;
 import com.halo.lims.dto.patient.PatientRegistrationResponse;
 import com.halo.lims.model.Patient;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,11 +21,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class PhrInternalClient {
@@ -37,12 +39,15 @@ public class PhrInternalClient {
     private final String internalSecretKey;
     private final String phrServiceUrl;
     private final String phrServiceUrlCloud;
+    private final CircuitBreaker circuitBreaker;
 
-    private final AtomicInteger consecutiveFailures = new AtomicInteger(0);
-    private volatile Instant circuitOpenUntil = Instant.EPOCH;
+    private final Object tokenLock = new Object();
+    private volatile IdTokenCredentials cachedTokenCredentials;
+    private volatile String cachedTokenAudience;
 
     public PhrInternalClient(
             ObjectMapper objectMapper,
+            @Qualifier("phrServiceCircuitBreaker") CircuitBreaker circuitBreaker,
             @Value("${app.internal.auth.mode:auto}") String internalAuthMode,
             @Value("${app.environment:development}") String environment,
             @Value("${app.internal.secret-key:}") String internalSecretKey,
@@ -50,6 +55,7 @@ public class PhrInternalClient {
             @Value("${app.internal.phr-base-url-cloud:}") String phrServiceUrlCloud
     ) {
         this.objectMapper = objectMapper;
+        this.circuitBreaker = circuitBreaker;
         this.internalAuthMode = internalAuthMode;
         this.environment = environment;
         this.internalSecretKey = internalSecretKey;
@@ -66,8 +72,8 @@ public class PhrInternalClient {
             return java.util.Optional.empty();
         }
 
-        if (isCircuitOpen()) {
-            log.warn("PHR internal client circuit open; skipping lookup for mobile ending {}", last4(normalizedMobile));
+        if (!circuitBreaker.tryAcquirePermission()) {
+            log.warn("PHR internal client circuit open; skipping lookup for mobile={}", maskMobile(normalizedMobile));
             return java.util.Optional.empty();
         }
 
@@ -77,9 +83,10 @@ public class PhrInternalClient {
             url += "?relationship=" + URLEncoder.encode(relationship.toLowerCase(), StandardCharsets.UTF_8);
         }
 
+        long callStartNanos = System.nanoTime();
         for (int attempt = 0; attempt < 3; attempt++) {
             try {
-                log.info("Calling PHR lookup attempt={} mobileEnding={} url={}", attempt + 1, last4(normalizedMobile), url);
+                log.info("Calling PHR lookup attempt={} mobile={}", attempt + 1, maskMobile(normalizedMobile));
                 HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
                         .uri(URI.create(url))
                         .timeout(Duration.ofSeconds(10))
@@ -98,41 +105,41 @@ public class PhrInternalClient {
 
                 HttpResponse<String> response = httpClient.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
                 int status = response.statusCode();
-                log.info("PHR lookup response status={} mobileEnding={}", status, last4(normalizedMobile));
+                log.info("PHR lookup response status={} mobile={}", status, maskMobile(normalizedMobile));
 
                 if (status == HttpStatus.OK.value()) {
-                    markSuccess();
+                    markSuccess(callStartNanos);
                     PatientRegistrationResponse mapped = mapPatientRegistrationResponse(response.body());
-                    log.info("PHR lookup mapped successfully mobileEnding={} id={}", last4(normalizedMobile), mapped.getId());
+                    log.info("PHR lookup mapped successfully mobile={} id={}", maskMobile(normalizedMobile), mapped.getId());
                     return java.util.Optional.of(mapped);
                 }
 
                 if (status == HttpStatus.NOT_FOUND.value()) {
-                    markSuccess();
+                    markSuccess(callStartNanos);
                     return java.util.Optional.empty();
                 }
 
                 if (isRetryableStatus(status) && attempt < 2) {
-                    markFailure();
                     sleepBackoff(attempt);
                     continue;
                 }
 
-                markFailure();
-                log.warn("PHR lookup failed with status {} for mobile ending {}", status, last4(normalizedMobile));
+                markFailure(callStartNanos, new IllegalStateException("PHR lookup HTTP " + status));
+                log.warn("PHR lookup failed with status {} for mobile={}", status, maskMobile(normalizedMobile));
                 return java.util.Optional.empty();
             } catch (Exception ex) {
-                markFailure();
                 if (attempt < 2) {
-                    log.warn("PHR lookup attempt {} failed for mobile ending {}: {}", attempt + 1, last4(normalizedMobile), ex.toString());
+                    log.warn("PHR lookup attempt {} failed for mobile={}: {}", attempt + 1, maskMobile(normalizedMobile), ex.toString());
                     sleepBackoff(attempt);
                     continue;
                 }
-                log.warn("PHR lookup failed for mobile ending {}: {}", last4(normalizedMobile), ex.toString());
+                markFailure(callStartNanos, ex);
+                log.warn("PHR lookup failed for mobile={}: {}", maskMobile(normalizedMobile), ex.toString());
                 return java.util.Optional.empty();
             }
         }
 
+        circuitBreaker.releasePermission();
         return java.util.Optional.empty();
     }
 
@@ -141,23 +148,26 @@ public class PhrInternalClient {
             return java.util.Optional.empty();
         }
 
-        if (isCircuitOpen()) {
+        if (!circuitBreaker.tryAcquirePermission()) {
             log.warn("PHR internal client circuit open; skipping lookup for access code");
             return java.util.Optional.empty();
         }
 
+        String normalizedMobile = Patient.normalizePhone(mobile);
+        String headerMobile = normalizedMobile != null ? normalizedMobile : mobile.trim();
         String encodedCode = URLEncoder.encode(code.trim().toUpperCase(), StandardCharsets.UTF_8);
-        String encodedMobile = URLEncoder.encode(mobile.trim(), StandardCharsets.UTF_8);
+        String encodedMobile = URLEncoder.encode(headerMobile, StandardCharsets.UTF_8);
         String url = resolveBaseUrl() + "/api/v1/auth/users/by-access-code/" + encodedCode + "?mobile=" + encodedMobile;
 
-
+        long callStartNanos = System.nanoTime();
         for (int attempt = 0; attempt < 3; attempt++) {
             try {
-                log.info("Calling PHR lookup by access code attempt={} url={}", attempt + 1, url);
+                log.info("Calling PHR lookup by access code attempt={} mobile={}", attempt + 1, maskMobile(headerMobile));
                 HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
                         .uri(URI.create(url))
                         .timeout(Duration.ofSeconds(10))
                         .header("Accept", "application/json")
+                        .header("X-User-Mobile", headerMobile)
                         .GET();
 
                 if (isOidcAuthEnabled()) {
@@ -171,41 +181,41 @@ public class PhrInternalClient {
 
                 HttpResponse<String> response = httpClient.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
                 int status = response.statusCode();
-                log.info("PHR lookup by access code response status={}", status);
+                log.info("PHR lookup by access code response status={} mobile={}", status, maskMobile(headerMobile));
 
                 if (status == HttpStatus.OK.value()) {
-                    markSuccess();
+                    markSuccess(callStartNanos);
                     PatientRegistrationResponse mapped = mapPatientRegistrationResponse(response.body());
-                    log.info("PHR lookup by access code mapped successfully id={}", mapped.getId());
+                    log.info("PHR lookup by access code mapped successfully mobile={} id={}", maskMobile(headerMobile), mapped.getId());
                     return java.util.Optional.of(mapped);
                 }
 
                 if (status == HttpStatus.NOT_FOUND.value()) {
-                    markSuccess();
+                    markSuccess(callStartNanos);
                     return java.util.Optional.empty();
                 }
 
                 if (isRetryableStatus(status) && attempt < 2) {
-                    markFailure();
                     sleepBackoff(attempt);
                     continue;
                 }
 
-                markFailure();
-                log.warn("PHR lookup by access code failed with status {}", status);
+                markFailure(callStartNanos, new IllegalStateException("PHR access-code lookup HTTP " + status));
+                log.warn("PHR lookup by access code failed with status {} mobile={}", status, maskMobile(headerMobile));
                 return java.util.Optional.empty();
             } catch (Exception ex) {
-                markFailure();
                 if (attempt < 2) {
-                    log.warn("PHR lookup by access code attempt {} failed: {}", attempt + 1, ex.toString());
+                    log.warn("PHR lookup by access code attempt {} failed mobile={}: {}", attempt + 1, maskMobile(headerMobile), ex.toString());
                     sleepBackoff(attempt);
                     continue;
                 }
-                log.warn("PHR lookup by access code failed: {}", ex.toString());
+                markFailure(callStartNanos, ex);
+                log.warn("PHR lookup by access code failed mobile={}: {}", maskMobile(headerMobile), ex.toString());
                 return java.util.Optional.empty();
             }
         }
 
+        circuitBreaker.releasePermission();
         return java.util.Optional.empty();
     }
 
@@ -278,21 +288,36 @@ public class PhrInternalClient {
     }
 
     private String fetchIdToken(String audience) throws Exception {
-        GoogleCredentials credentials = GoogleCredentials.getApplicationDefault();
-        if (!(credentials instanceof IdTokenProvider idTokenProvider)) {
-            throw new IllegalStateException("Runtime credentials do not support ID tokens");
+        IdTokenCredentials credentials = cachedTokenCredentials;
+        if (credentials == null || !audience.equals(cachedTokenAudience)) {
+            synchronized (tokenLock) {
+                credentials = cachedTokenCredentials;
+                if (credentials == null || !audience.equals(cachedTokenAudience)) {
+                    GoogleCredentials adc = GoogleCredentials.getApplicationDefault();
+                    if (!(adc instanceof IdTokenProvider idTokenProvider)) {
+                        throw new IllegalStateException("Runtime credentials do not support ID tokens");
+                    }
+                    credentials = IdTokenCredentials.newBuilder()
+                            .setIdTokenProvider(idTokenProvider)
+                            .setTargetAudience(audience)
+                            .build();
+                    cachedTokenCredentials = credentials;
+                    cachedTokenAudience = audience;
+                }
+            }
         }
 
-        IdTokenCredentials tokenCredentials = IdTokenCredentials.newBuilder()
-                .setIdTokenProvider(idTokenProvider)
-                .setTargetAudience(audience)
-                .build();
-
-        tokenCredentials.refreshIfExpired();
-        if (tokenCredentials.getAccessToken() == null) {
-            tokenCredentials.refresh();
+        synchronized (tokenLock) {
+            var accessToken = credentials.getAccessToken();
+            boolean needsRefresh = accessToken == null
+                    || accessToken.getExpirationTime() == null
+                    || accessToken.getExpirationTime().toInstant().isBefore(Instant.now().plusSeconds(60));
+            if (needsRefresh) {
+                credentials.refresh();
+                accessToken = credentials.getAccessToken();
+            }
+            return accessToken.getTokenValue();
         }
-        return tokenCredentials.getAccessToken().getTokenValue();
     }
 
     private boolean isRetryableStatus(int status) {
@@ -308,20 +333,12 @@ public class PhrInternalClient {
         }
     }
 
-    private boolean isCircuitOpen() {
-        return Instant.now().isBefore(circuitOpenUntil);
+    private void markSuccess(long callStartNanos) {
+        circuitBreaker.onSuccess(System.nanoTime() - callStartNanos, TimeUnit.NANOSECONDS);
     }
 
-    private void markSuccess() {
-        consecutiveFailures.set(0);
-        circuitOpenUntil = Instant.EPOCH;
-    }
-
-    private void markFailure() {
-        int failures = consecutiveFailures.incrementAndGet();
-        if (failures >= 5) {
-            circuitOpenUntil = Instant.now().plusSeconds(30);
-        }
+    private void markFailure(long callStartNanos, Throwable error) {
+        circuitBreaker.onError(System.nanoTime() - callStartNanos, TimeUnit.NANOSECONDS, error);
     }
 
     private String trimTrailingSlash(String value) {
@@ -331,10 +348,10 @@ public class PhrInternalClient {
         return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
     }
 
-    private String last4(String normalizedMobile) {
-        if (normalizedMobile == null || normalizedMobile.length() <= 4) {
-            return normalizedMobile;
+    private String maskMobile(String mobile) {
+        if (mobile == null || mobile.length() <= 4) {
+            return "****";
         }
-        return normalizedMobile.substring(normalizedMobile.length() - 4);
+        return "***" + mobile.substring(mobile.length() - 4);
     }
 }

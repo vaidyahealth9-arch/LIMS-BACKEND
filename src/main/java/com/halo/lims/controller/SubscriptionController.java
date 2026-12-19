@@ -6,8 +6,10 @@ import com.halo.lims.service.SubscriptionService;
 import lombok.extern.slf4j.Slf4j;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -26,17 +28,22 @@ public class SubscriptionController {
     @Autowired
     private RazorpayService razorpayService;
 
+    @Value("${app.razorpay.enabled:false}")
+    private boolean razorpayEnabled;
+
     // ─────────────────────────────────────────────────────────────────────────
     // Plans
     // ─────────────────────────────────────────────────────────────────────────
 
     @GetMapping("/plans")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<List<SubscriptionPlanDTO>> getAllPlans() {
         log.info("Fetching all subscription plans");
         return ResponseEntity.ok(subscriptionService.getAllActivePlans());
     }
 
     @GetMapping("/plans/{planId}")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<SubscriptionPlanDTO> getPlanById(@PathVariable Integer planId) {
         log.info("Fetching subscription plan: {}", planId);
         return ResponseEntity.ok(subscriptionService.getPlanById(planId));
@@ -47,6 +54,7 @@ public class SubscriptionController {
     // ─────────────────────────────────────────────────────────────────────────
 
     @GetMapping("/organization/{organizationId}")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or @securityService.isUserInOrganization(#organizationId)")
     public ResponseEntity<SubscriptionDTO> getSubscription(@PathVariable Integer organizationId) {
         log.info("Fetching subscription for organization: {}", organizationId);
         SubscriptionDTO subscription = subscriptionService.getSubscriptionByOrganization(organizationId);
@@ -57,12 +65,14 @@ public class SubscriptionController {
     }
 
     @GetMapping("/organization/{organizationId}/summary")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or @securityService.isUserInOrganization(#organizationId)")
     public ResponseEntity<SubscriptionSummaryDTO> getSubscriptionSummary(@PathVariable Integer organizationId) {
         log.info("Fetching subscription summary for organization: {}", organizationId);
         return ResponseEntity.ok(subscriptionService.getSubscriptionSummary(organizationId));
     }
 
     @GetMapping("/organization/{organizationId}/status")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or @securityService.isUserInOrganization(#organizationId)")
     public ResponseEntity<?> checkSubscriptionStatus(@PathVariable Integer organizationId) {
         log.info("Checking subscription status for organization: {}", organizationId);
         Map<String, Object> status = new HashMap<>();
@@ -82,9 +92,14 @@ public class SubscriptionController {
      * the frontend should call /confirm directly (no modal needed).
      */
     @PostMapping("/initiate")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or (hasRole('ADMIN') and @securityService.isUserInOrganization(#organizationId))")
     public ResponseEntity<?> initiateSubscription(
             @RequestParam Integer organizationId,
             @RequestBody CreateSubscriptionRequest request) {
+        if (!razorpayEnabled) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("success", false, "message", "Online payments are currently disabled. Please contact support for offline onboarding."));
+        }
         try {
             log.info("Initiating subscription for organization: {}", organizationId);
             InitiateSubscriptionResponse response =
@@ -108,7 +123,12 @@ public class SubscriptionController {
      * Verifies payment signature, then writes the Subscription row to our DB.
      */
     @PostMapping("/confirm")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or (hasRole('ADMIN') and @securityService.isUserInOrganization(#request.organizationId))")
     public ResponseEntity<?> confirmSubscription(@RequestBody ConfirmSubscriptionRequest request) {
+        if (!razorpayEnabled) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("success", false, "message", "Online payments are currently disabled. Please contact support for offline onboarding."));
+        }
         try {
             log.info("Confirming subscription for organization: {}", request.getOrganizationId());
             SubscriptionDTO subscription = subscriptionService.confirmSubscription(request);
@@ -132,6 +152,7 @@ public class SubscriptionController {
     // ─────────────────────────────────────────────────────────────────────────
 
     @PostMapping("/{subscriptionId}/cancel")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or (hasRole('ADMIN') and @securityService.canAccessSubscription(#subscriptionId))")
     public ResponseEntity<?> cancelSubscription(
             @PathVariable Integer subscriptionId,
             @RequestParam String reason) {
@@ -157,6 +178,7 @@ public class SubscriptionController {
     // ─────────────────────────────────────────────────────────────────────────
 
     @GetMapping("/{subscriptionId}/payments")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or @securityService.canAccessSubscription(#subscriptionId)")
     public ResponseEntity<List<SubscriptionPaymentDTO>> getPaymentHistory(
             @PathVariable Integer subscriptionId) {
         log.info("Fetching payment history for subscription: {}", subscriptionId);
@@ -167,6 +189,7 @@ public class SubscriptionController {
      * Record payment manually (admin/internal use — normally handled by webhook).
      */
     @PostMapping("/{subscriptionId}/payment")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<?> recordPayment(
             @PathVariable Integer subscriptionId,
             @RequestParam String paymentId,
@@ -210,6 +233,10 @@ public class SubscriptionController {
     public ResponseEntity<?> handleRazorpayWebhook(
             @RequestBody String payload,
             @RequestHeader(value = "X-Razorpay-Signature", required = false) String signature) {
+        if (!razorpayEnabled) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("success", false, "message", "Razorpay webhooks are disabled"));
+        }
         try {
             log.info("Received Razorpay webhook");
 
@@ -292,7 +319,7 @@ public class SubscriptionController {
         } catch (Exception e) {
             log.error("Error processing Razorpay webhook", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("success", false, "message", e.getMessage()));
+                    .body(Map.of("success", false, "message", "Failed to process webhook event"));
         }
     }
 }

@@ -327,12 +327,10 @@ public class PatientService {
             return phrProfile;
         }
 
-        List<Patient> patients = patientRepository.findByContactPhoneNormalized(normalizedMobile);
-        if (patients.isEmpty()) {
-            patients = patientRepository.findAll().stream()
-                    .filter(patient -> normalizedMobile.equals(Patient.normalizePhone(patient.getContactPhone())))
-                    .collect(Collectors.toList());
-        }
+        Integer currentOrgId = securityService.getCurrentOrganizationId();
+        List<Patient> patients = currentOrgId != null
+                ? patientRepository.findByOrganizationIdAndContactPhoneNormalized(currentOrgId, normalizedMobile)
+                : List.of();
 
         if (patients.isEmpty()) {
             return Optional.empty();

@@ -5,6 +5,7 @@ import com.halo.lims.dto.organization.OrganizationReportBrandingUpdateRequest;
 import com.halo.lims.dto.organization.OrganizationResponse;
 import com.halo.lims.service.ImageService;
 import com.halo.lims.model.Organization;
+import com.halo.lims.repository.DiagnosticReportRepository;
 import com.halo.lims.repository.OrganizationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,11 +19,14 @@ public class OrganizationService {
 
     private final OrganizationRepository organizationRepository;
     private final ImageService imageService;
+    private final DiagnosticReportRepository diagnosticReportRepository;
 
     public OrganizationService(OrganizationRepository organizationRepository,
-                               ImageService imageService) {
+                               ImageService imageService,
+                               DiagnosticReportRepository diagnosticReportRepository) {
         this.organizationRepository = organizationRepository;
         this.imageService = imageService;
+        this.diagnosticReportRepository = diagnosticReportRepository;
     }
 
     /**
@@ -116,6 +120,8 @@ public class OrganizationService {
         }
 
         Organization saved = organizationRepository.save(organization);
+        // Invalidate cached PDF reports for this organization so updated branding/margins apply immediately
+        diagnosticReportRepository.clearCachedPdfUrlsByOrganizationId(id);
         return mapToOrganizationResponse(saved);
     }
 

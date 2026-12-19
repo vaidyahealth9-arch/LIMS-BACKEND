@@ -15,7 +15,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/storage")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('ADMIN', 'DOCTOR', 'TECHNICIAN', 'RECEPTIONIST')")
+@PreAuthorize("hasAnyRole('ADMIN', 'DOCTOR', 'PATHOLOGIST', 'TECHNICIAN', 'RECEPTIONIST')")
 public class StorageController {
 
     private final MediaStorageService mediaStorageService;

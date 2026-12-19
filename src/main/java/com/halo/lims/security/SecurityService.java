@@ -22,14 +22,16 @@ public class SecurityService {
     private final EncounterRepository encounterRepository;
     private final SpecimenRepository specimenRepository;
     private final BillRepository billRepository;
+    private final SubscriptionRepository subscriptionRepository;
 
-    public SecurityService(PatientRepository patientRepository, ServiceRequestRepository serviceRequestRepository, ObservationRepository observationRepository, EncounterRepository encounterRepository, SpecimenRepository specimenRepository, BillRepository billRepository) {
+    public SecurityService(PatientRepository patientRepository, ServiceRequestRepository serviceRequestRepository, ObservationRepository observationRepository, EncounterRepository encounterRepository, SpecimenRepository specimenRepository, BillRepository billRepository, SubscriptionRepository subscriptionRepository) {
         this.patientRepository = patientRepository;
         this.serviceRequestRepository = serviceRequestRepository;
         this.observationRepository = observationRepository;
         this.encounterRepository = encounterRepository;
         this.specimenRepository = specimenRepository;
         this.billRepository = billRepository;
+        this.subscriptionRepository = subscriptionRepository;
     }
 
     private User getCurrentUser() {
@@ -190,5 +192,12 @@ public class SecurityService {
         Bill bill = billRepository.findById(billId).orElse(null);
         if (bill == null) return false;
         return isUserInOrganization(bill.getOrganization().getId());
+    }
+
+    public boolean canAccessSubscription(Integer subscriptionId) {
+        if (subscriptionId == null) return false;
+        Subscription subscription = subscriptionRepository.findById(subscriptionId).orElse(null);
+        if (subscription == null || subscription.getOrganization() == null) return false;
+        return isUserInOrganization(subscription.getOrganization().getId());
     }
 }
