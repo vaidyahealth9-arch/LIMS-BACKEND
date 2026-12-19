@@ -3,6 +3,7 @@ package com.halo.lims.controller;
 import com.halo.lims.dto.report.DiagnosticReportDTO;
 import com.halo.lims.dto.report.ReportApprovalStatusResponse;
 import com.halo.lims.dto.report.ReportPdfDeletionResponse;
+import com.halo.lims.security.SecurityService;
 import com.halo.lims.service.HashidService;
 import com.halo.lims.service.ReportService;
 import com.halo.lims.util.PdfResponseHelper;
@@ -34,13 +35,16 @@ public class ReportController {
     
     private final ReportService reportService;
     private final HashidService hashidService;
+    private final SecurityService securityService;
     private final boolean reportDeleteEnabled;
 
     public ReportController(ReportService reportService,
                             HashidService hashidService,
+                            SecurityService securityService,
                             @Value("${app.report.delete.enabled:false}") boolean reportDeleteEnabled) {
         this.reportService = reportService;
         this.hashidService = hashidService;
+        this.securityService = securityService;
         this.reportDeleteEnabled = reportDeleteEnabled;
     }
 
@@ -101,6 +105,9 @@ public class ReportController {
         Integer serviceRequestId = hashidService.decodeToInt(hashid);
         if (serviceRequestId == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Invalid report identifier.");
+        }
+        if (!securityService.canAccessServiceRequest(serviceRequestId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied.");
         }
         return generatePdfResponse(serviceRequestId, withHeader, reportType);
     }

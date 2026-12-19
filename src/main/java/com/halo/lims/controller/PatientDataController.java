@@ -32,12 +32,13 @@ public class PatientDataController {
     }
 
     @PostMapping("/import")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST')")
     public ResponseEntity<String> importPatients(@RequestParam("file") MultipartFile file) {
         try {
             excelService.importPatients(file);
             return ResponseEntity.ok("Patients imported successfully");
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Error importing patients: " + e.getMessage());
+            return ResponseEntity.badRequest().body("Error importing patients. Please check the file format and try again.");
         }
     }
 

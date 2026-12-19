@@ -20,7 +20,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
@@ -42,6 +44,7 @@ public class PhrIntegrationService {
     private final ServiceRequestRepository serviceRequestRepository;
     private final ServiceRequestItemRepository serviceRequestItemRepository;
     private final ObservationRepository observationRepository;
+    private final TransactionTemplate readOnlyTxTemplate;
 
     public PhrIntegrationService(
             PatientRepository patientRepository,
@@ -50,7 +53,8 @@ public class PhrIntegrationService {
             ReportService reportService,
             ServiceRequestRepository serviceRequestRepository,
             ServiceRequestItemRepository serviceRequestItemRepository,
-            ObservationRepository observationRepository
+            ObservationRepository observationRepository,
+            PlatformTransactionManager transactionManager
     ) {
         this.patientRepository = patientRepository;
         this.billRepository = billRepository;
@@ -59,6 +63,8 @@ public class PhrIntegrationService {
         this.serviceRequestRepository = serviceRequestRepository;
         this.serviceRequestItemRepository = serviceRequestItemRepository;
         this.observationRepository = observationRepository;
+        this.readOnlyTxTemplate = new TransactionTemplate(transactionManager);
+        this.readOnlyTxTemplate.setReadOnly(true);
     }
 
     @Transactional(readOnly = true)
@@ -72,7 +78,11 @@ public class PhrIntegrationService {
         for (Patient patient : patients) {
             String patientName = formatPatientName(patient);
             for (ServiceRequest req : serviceRequestRepository.findByPatient(patient)) {
-                if ("cancelled".equalsIgnoreCase(req.getStatus()) || !isReportAuthorized(req)) {
+                if ("cancelled".equalsIgnoreCase(req.getStatus())) {
+                    continue;
+                }
+                DiagnosticReport report = diagnosticReportRepository.findByServiceRequest_Id(req.getId()).orElse(null);
+                if (!isReportAuthorized(req, report)) {
                     continue;
                 }
                 List<ServiceRequestItem> items = serviceRequestItemRepository.findByServiceRequest(req);
@@ -89,7 +99,6 @@ public class PhrIntegrationService {
                 dto.patientName = patientName;
                 dto.relationship = patient.getRelationship();
                 dto.isDependent = patient.getIsDependent();
-                DiagnosticReport report = diagnosticReportRepository.findByServiceRequest_Id(req.getId()).orElse(null);
                 dto.reportGcsUrl = report != null ? report.getReportGcsUrl() : null;
                 dto.tests = items.stream()
                         .filter(item -> item.getTest() != null)
@@ -139,12 +148,13 @@ public class PhrIntegrationService {
         return dto;
     }
 
-    @Transactional
     public PdfPayload getReportPdf(Integer id, String mobile, boolean withHeader, String reportType) {
-        ServiceRequest req = requireAuthorizedServiceRequest(
-                id, mobile, "Report PDF is unavailable until approved by a pathologist."
+        Boolean authorized = readOnlyTxTemplate.execute(status ->
+                requireAuthorizedServiceRequest(
+                        id, mobile, "Report PDF is unavailable until approved by a pathologist."
+                ) != null
         );
-        if (req == null) {
+        if (!Boolean.TRUE.equals(authorized)) {
             return null;
         }
 
@@ -277,14 +287,31 @@ public class PhrIntegrationService {
 
     private boolean isReportAuthorized(ServiceRequest req) {
         if (req == null) return false;
-        if (req.getEncounter() != null && req.getEncounter().getStatus() != null) {
-            String s = req.getEncounter().getStatus().trim().toLowerCase();
-            if ("approved".equals(s) || "completed".equals(s)) {
-                return true;
-            }
+        if (isEncounterApprovedOrCompleted(req)) {
+            return true;
         }
         Optional<DiagnosticReport> rep = diagnosticReportRepository.findByServiceRequest_Id(req.getId());
-        return rep.isPresent() && rep.get().getStatus() != null && "final".equalsIgnoreCase(rep.get().getStatus().trim());
+        return rep.isPresent() && isReportFinal(rep.get());
+    }
+
+    private boolean isReportAuthorized(ServiceRequest req, DiagnosticReport report) {
+        if (req == null) return false;
+        if (isEncounterApprovedOrCompleted(req)) {
+            return true;
+        }
+        return isReportFinal(report);
+    }
+
+    private boolean isEncounterApprovedOrCompleted(ServiceRequest req) {
+        if (req.getEncounter() != null && req.getEncounter().getStatus() != null) {
+            String s = req.getEncounter().getStatus().trim().toLowerCase();
+            return "approved".equals(s) || "completed".equals(s);
+        }
+        return false;
+    }
+
+    private boolean isReportFinal(DiagnosticReport report) {
+        return report != null && report.getStatus() != null && "final".equalsIgnoreCase(report.getStatus().trim());
     }
 
     private String resolveDisplayStatus(ServiceRequest req) {
@@ -302,18 +329,7 @@ public class PhrIntegrationService {
         if (normalizedMobile == null) {
             return new ArrayList<>();
         }
-        List<Patient> patients = patientRepository.findByContactPhoneNormalized(normalizedMobile);
-        if (!patients.isEmpty()) {
-            return patients;
-        }
-        List<Patient> fallbackMatches = patientRepository.findAll().stream()
-                .filter(p -> normalizedMobile.equals(Patient.normalizePhone(p.getContactPhone())))
-                .collect(Collectors.toList());
-        if (!fallbackMatches.isEmpty()) {
-            log.info("PHR integration fallback mobile match used for mobile ending with {} (matched {} patient(s))",
-                    normalizedMobile, fallbackMatches.size());
-        }
-        return fallbackMatches;
+        return patientRepository.findByContactPhoneNormalized(normalizedMobile);
     }
 
     private List<Patient> filterByPatientName(List<Patient> patients, String patientName) {

@@ -102,7 +102,7 @@ public class Patient {
     private OffsetDateTime updatedAt;
 
     @Column(length = 50)
-    private String relationship; // 'self', 'father', 'mother', 'spouse', 'child', 'other'
+    private String relationship; // 'self', 'spouse', 'child', 'father', 'mother', 'parent', 'sibling', 'other'
 
     @Column(name = "is_dependent")
     private Boolean isDependent = false;
@@ -121,7 +121,17 @@ public class Patient {
             return null;
         }
         String normalized = phone.replaceAll("[^0-9]", "");
-        return normalized.isBlank() ? null : normalized;
+        if (normalized.isBlank()) {
+            return null;
+        }
+        // Normalize Indian numbers (+91XXXXXXXXXX, 91XXXXXXXXXX, 0XXXXXXXXXX) to 10 digits
+        if (normalized.length() == 12 && normalized.startsWith("91")) {
+            return normalized.substring(2);
+        }
+        if (normalized.length() == 11 && normalized.startsWith("0")) {
+            return normalized.substring(1);
+        }
+        return normalized;
     }
 
     // Getters and Setters

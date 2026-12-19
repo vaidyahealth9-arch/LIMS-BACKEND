@@ -3,11 +3,11 @@ package com.halo.lims.service;
 import com.halo.lims.dto.audit.AuditEventRequest;
 import com.halo.lims.dto.user.LoginRequest;
 import com.halo.lims.dto.user.LoginResponse;
+import com.halo.lims.model.Organization;
 import com.halo.lims.model.User;
 import com.halo.lims.repository.UserRepository;
 import com.halo.lims.security.CustomUserDetailsService;
 import com.halo.lims.security.JwtUtil;
-import io.jsonwebtoken.ExpiredJwtException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -76,10 +76,8 @@ public class AuthService {
         String username;
         try {
             username = jwtUtil.getUsernameFromToken(jwtToken);
-        } catch (ExpiredJwtException e) {
-            username = e.getClaims().getSubject();
         } catch (Exception e) {
-            throw new IllegalArgumentException("Invalid Token");
+            throw new IllegalArgumentException("Invalid or expired token");
         }
 
         if (username == null) {
@@ -116,6 +114,14 @@ public class AuthService {
         }
         boolean isSuperAdmin = user.getRoles() != null && user.getRoles().stream()
                 .anyMatch(r -> "SUPER_ADMIN".equalsIgnoreCase(r));
-        return !isSuperAdmin && Boolean.FALSE.equals(user.getOrganization().getIsActive());
+        if (isSuperAdmin) {
+            return false;
+        }
+        Organization org = user.getOrganization();
+        if (Boolean.FALSE.equals(org.getIsActive())) {
+            return true;
+        }
+        return org.getParentOrganization() != null
+                && Boolean.FALSE.equals(org.getParentOrganization().getIsActive());
     }
 }

@@ -283,6 +283,65 @@ public class IdentifierGenerationService {
         };
     }
 
+    /**
+     * Pre-seeds all 8 identifier counter rows for a newly created organization
+     * so concurrent first writes never hit a duplicate-key insert race.
+     */
+    @Transactional
+    public void initializeCountersForOrganization(Integer organizationId) {
+        if (organizationId == null) {
+            return;
+        }
+        if (patientMrnCounterRepository.findByOrganizationIdForUpdate(organizationId).isEmpty()) {
+            PatientMrnCounter c = new PatientMrnCounter();
+            c.setOrganizationId(organizationId);
+            c.setNextCounter(1L);
+            patientMrnCounterRepository.save(c);
+        }
+        if (encounterValueCounterRepository.findByOrganizationIdForUpdate(organizationId).isEmpty()) {
+            EncounterValueCounter c = new EncounterValueCounter();
+            c.setOrganizationId(organizationId);
+            c.setNextCounter(1L);
+            encounterValueCounterRepository.save(c);
+        }
+        if (serviceRequestCounterRepository.findByOrganizationIdForUpdate(organizationId).isEmpty()) {
+            ServiceRequestCounter c = new ServiceRequestCounter();
+            c.setOrganizationId(organizationId);
+            c.setNextCounter(1L);
+            serviceRequestCounterRepository.save(c);
+        }
+        if (specimenValueCounterRepository.findByOrganizationIdForUpdate(organizationId).isEmpty()) {
+            SpecimenValueCounter c = new SpecimenValueCounter();
+            c.setOrganizationId(organizationId);
+            c.setNextCounter(1L);
+            specimenValueCounterRepository.save(c);
+        }
+        if (diagnosticReportCounterRepository.findByOrganizationIdForUpdate(organizationId).isEmpty()) {
+            DiagnosticReportCounter c = new DiagnosticReportCounter();
+            c.setOrganizationId(organizationId);
+            c.setNextCounter(1L);
+            diagnosticReportCounterRepository.save(c);
+        }
+        if (billCounterRepository.findByOrganizationIdForUpdate(organizationId).isEmpty()) {
+            BillCounter c = new BillCounter();
+            c.setOrganizationId(organizationId);
+            c.setNextCounter(1L);
+            billCounterRepository.save(c);
+        }
+        if (practitionerCounterRepository.findByOrganizationIdForUpdate(organizationId).isEmpty()) {
+            PractitionerCounter c = new PractitionerCounter();
+            c.setOrganizationId(organizationId);
+            c.setNextCounter(1L);
+            practitionerCounterRepository.save(c);
+        }
+        if (observationCounterRepository.findByOrganizationIdForUpdate(organizationId).isEmpty()) {
+            ObservationCounter c = new ObservationCounter();
+            c.setOrganizationId(organizationId);
+            c.setNextCounter(1L);
+            observationCounterRepository.save(c);
+        }
+    }
+
     private long incrementPatientMrnCounter(Integer organizationId) {
         PatientMrnCounter counter = patientMrnCounterRepository.findByOrganizationIdForUpdate(organizationId)
                 .orElseGet(() -> {

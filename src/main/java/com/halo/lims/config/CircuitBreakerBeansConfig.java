@@ -14,11 +14,8 @@ import java.time.Duration;
  * Circuit Breaker Configuration for LIMS Backend.
  * Prevents cascading failures when external services are down.
  *
- * <p>Note: {@link com.halo.lims.service.PhrInternalClient} currently uses its own
- * lightweight inline circuit-breaker (AtomicInteger + Instant) for PHR HTTP calls.
- * The {@code phrServiceCircuitBreaker} bean below is ready to replace that inline
- * logic when a full Resilience4j migration is done. Until then, these beans are
- * available for any new service clients that need declarative circuit breaking.
+ * <p>The {@code phrServiceCircuitBreaker} bean below is wired into
+ * {@link com.halo.lims.service.PhrInternalClient} for PHR HTTP calls.
  */
 @Configuration
 public class CircuitBreakerBeansConfig {

@@ -11,6 +11,8 @@ import com.halo.lims.repository.OrganizationAnalyteInterpretationRuleRepository;
 import com.halo.lims.repository.OrganizationRepository;
 import com.halo.lims.repository.TestAnalyteRepository;
 import com.halo.lims.repository.TestInterpretationRuleRepository;
+import com.halo.lims.security.SecurityService;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,21 +27,31 @@ public class OrganizationAnalyteInterpretationRuleService {
     private final TestAnalyteRepository testAnalyteRepository;
     private final TestInterpretationRuleRepository testInterpretationRuleRepository;
     private final com.halo.lims.mapper.InterpretationRuleMapper interpretationRuleMapper;
+    private final SecurityService securityService;
 
     public OrganizationAnalyteInterpretationRuleService(OrganizationAnalyteInterpretationRuleRepository organizationAnalyteInterpretationRuleRepository,
                                                       OrganizationRepository organizationRepository,
                                                       TestAnalyteRepository testAnalyteRepository,
                                                       TestInterpretationRuleRepository testInterpretationRuleRepository,
-                                                      com.halo.lims.mapper.InterpretationRuleMapper interpretationRuleMapper) {
+                                                      com.halo.lims.mapper.InterpretationRuleMapper interpretationRuleMapper,
+                                                      SecurityService securityService) {
         this.organizationAnalyteInterpretationRuleRepository = organizationAnalyteInterpretationRuleRepository;
         this.organizationRepository = organizationRepository;
         this.testAnalyteRepository = testAnalyteRepository;
         this.testInterpretationRuleRepository = testInterpretationRuleRepository;
         this.interpretationRuleMapper = interpretationRuleMapper;
+        this.securityService = securityService;
+    }
+
+    private void assertOrgAccess(Integer organizationId) {
+        if (!securityService.isSuperAdmin() && !securityService.isUserInOrganization(organizationId)) {
+            throw new AccessDeniedException("Access denied to organization: " + organizationId);
+        }
     }
 
     @Transactional
     public OrganizationAnalyteInterpretationRuleResponse createOrganizationAnalyteInterpretationRule(OrganizationAnalyteInterpretationRuleCreateRequest request) {
+        assertOrgAccess(request.getOrganizationId());
         Organization organization = organizationRepository.findById(request.getOrganizationId())
                 .orElseThrow(() -> new RuntimeException("Organization not found with ID: " + request.getOrganizationId()));
         TestAnalyte analyte = testAnalyteRepository.findById(request.getAnalyteId())
@@ -64,6 +76,7 @@ public class OrganizationAnalyteInterpretationRuleService {
     public OrganizationAnalyteInterpretationRuleResponse updateOrganizationAnalyteInterpretationRule(Integer id, OrganizationAnalyteInterpretationRuleUpdateRequest request) {
         OrganizationAnalyteInterpretationRule rule = organizationAnalyteInterpretationRuleRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Organization Analyte Interpretation Rule not found with ID: " + id));
+        assertOrgAccess(rule.getOrganization().getId());
 
         if (request.getClassification() != null) rule.setClassification(request.getClassification());
         if (request.getAutoComment() != null) rule.setAutoComment(request.getAutoComment());
@@ -91,10 +104,10 @@ public class OrganizationAnalyteInterpretationRuleService {
 
     @Transactional
     public void deleteOrganizationAnalyteInterpretationRule(Integer id) {
-        if (!organizationAnalyteInterpretationRuleRepository.existsById(id)) {
-            throw new RuntimeException("Organization Analyte Interpretation Rule not found with ID: " + id);
-        }
-        organizationAnalyteInterpretationRuleRepository.deleteById(id);
+        OrganizationAnalyteInterpretationRule rule = organizationAnalyteInterpretationRuleRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Organization Analyte Interpretation Rule not found with ID: " + id));
+        assertOrgAccess(rule.getOrganization().getId());
+        organizationAnalyteInterpretationRuleRepository.delete(rule);
     }
 
     private OrganizationAnalyteInterpretationRuleResponse mapToOrganizationAnalyteInterpretationRuleResponse(OrganizationAnalyteInterpretationRule rule) {

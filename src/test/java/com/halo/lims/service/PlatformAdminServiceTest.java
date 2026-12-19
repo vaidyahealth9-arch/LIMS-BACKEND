@@ -38,6 +38,7 @@ class PlatformAdminServiceTest {
     @Mock private SubscriptionService subscriptionService;
     @Mock private TestRepository testRepository;
     @Mock private OrganizationTestRepository organizationTestRepository;
+    @Mock private IdentifierGenerationService identifierGenerationService;
     @Mock private PasswordEncoder passwordEncoder;
 
     private PlatformAdminService service;
@@ -54,6 +55,7 @@ class PlatformAdminServiceTest {
                 subscriptionService,
                 testRepository,
                 organizationTestRepository,
+                identifierGenerationService,
                 passwordEncoder
         );
     }

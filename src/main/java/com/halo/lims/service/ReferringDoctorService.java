@@ -3,6 +3,7 @@ package com.halo.lims.service;
 import com.halo.lims.dto.referral.*;
 import com.halo.lims.model.*;
 import com.halo.lims.repository.*;
+import com.halo.lims.security.SecurityService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,17 +26,20 @@ public class ReferringDoctorService {
     private final EncounterRepository encounterRepository;
     private final BillRepository billRepository;
     private final ReferralPayoutRepository referralPayoutRepository;
+    private final SecurityService securityService;
 
     public ReferringDoctorService(ReferringDoctorRepository doctorRepository,
                                   OrganizationRepository organizationRepository,
                                   EncounterRepository encounterRepository,
                                   BillRepository billRepository,
-                                  ReferralPayoutRepository referralPayoutRepository) {
+                                  ReferralPayoutRepository referralPayoutRepository,
+                                  SecurityService securityService) {
         this.doctorRepository = doctorRepository;
         this.organizationRepository = organizationRepository;
         this.encounterRepository = encounterRepository;
         this.billRepository = billRepository;
         this.referralPayoutRepository = referralPayoutRepository;
+        this.securityService = securityService;
     }
 
     @Transactional(readOnly = true)
@@ -185,8 +189,7 @@ public class ReferringDoctorService {
 
     @Transactional
     public ReferringDoctorSummaryResponse updateDoctor(Long id, Map<String, Object> body) {
-        ReferringDoctor doc = doctorRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Doctor not found: " + id));
+        ReferringDoctor doc = requireDoctorAccess(id);
 
         if (body.containsKey("doctorName")) doc.setDoctorName((String) body.get("doctorName"));
         if (body.containsKey("clinicName")) doc.setClinicName((String) body.get("clinicName"));
@@ -206,13 +209,31 @@ public class ReferringDoctorService {
     private BigDecimal parseCommissionPercent(Object raw) {
         if (raw == null) return BigDecimal.ZERO;
         String text = raw.toString().trim();
-        return text.isEmpty() ? BigDecimal.ZERO : new BigDecimal(text);
+        BigDecimal value = text.isEmpty() ? BigDecimal.ZERO : new BigDecimal(text);
+        if (value.compareTo(BigDecimal.ZERO) < 0 || value.compareTo(HUNDRED) > 0) {
+            throw new IllegalArgumentException("Commission percent must be between 0 and 100");
+        }
+        return value;
     }
 
     @Transactional
     public void deleteDoctor(Long id) {
+        requireDoctorAccess(id);
         encounterRepository.clearReferringDoctorByDoctorId(id);
         doctorRepository.deleteById(id);
+    }
+
+    private ReferringDoctor requireDoctorAccess(Long doctorId) {
+        ReferringDoctor doc = doctorRepository.findById(doctorId)
+                .orElseThrow(() -> new IllegalArgumentException("Doctor not found: " + doctorId));
+        if (securityService.isSuperAdmin()) {
+            return doc;
+        }
+        Integer orgId = securityService.getCurrentOrganizationId();
+        if (doc.getOrganization() == null || !doc.getOrganization().getId().equals(orgId)) {
+            throw new IllegalArgumentException("Doctor does not belong to organization: " + orgId);
+        }
+        return doc;
     }
 
     private ReferringDoctor requireDoctorInOrg(Integer organizationId, Long doctorId) {

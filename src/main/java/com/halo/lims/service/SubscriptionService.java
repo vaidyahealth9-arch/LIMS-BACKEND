@@ -5,6 +5,7 @@ import com.halo.lims.model.*;
 import com.halo.lims.repository.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,9 @@ public class SubscriptionService {
 
     @Autowired
     private RazorpayService razorpayService;
+
+    @Value("${app.razorpay.enabled:false}")
+    private boolean razorpayEnabled;
 
     // ─────────────────────────────────────────────────────────────────────────
     // READ operations
@@ -173,17 +177,10 @@ public class SubscriptionService {
         }
 
         // Create standard Razorpay Order for renewal/upgrade/downgrade (no e-mandate)
-        String razorpayOrderId = null;
-        if (razorpayService.isConfigured()) {
-            try {
-                razorpayOrderId = razorpayService.createRazorpayOrder(plan.getDiscountedPrice());
-            } catch (Exception e) {
-                log.error("Failed to create Razorpay Order, falling back to offline order", e);
-                razorpayOrderId = "mock_order_" + System.currentTimeMillis();
-            }
-        } else {
-            razorpayOrderId = "mock_order_" + System.currentTimeMillis();
+        if (!razorpayEnabled || !razorpayService.isConfigured()) {
+            throw new IllegalStateException("Online Razorpay payments are currently disabled. Please record payment offline via Platform Admin.");
         }
+        String razorpayOrderId = razorpayService.createRazorpayOrder(plan.getDiscountedPrice());
 
         // Create or Re-use Razorpay Customer
         String razorpayCustomerId = null;
@@ -226,25 +223,32 @@ public class SubscriptionService {
     public SubscriptionDTO confirmSubscription(ConfirmSubscriptionRequest request) {
         log.info("Confirming subscription for organization: {}", request.getOrganizationId());
 
-        // Verify payment signature when provided
-        if (request.getRazorpayPaymentId() != null && request.getRazorpaySignature() != null) {
-            boolean valid = false;
-            if (request.getRazorpayOrderId() != null && !request.getRazorpayOrderId().isBlank()) {
-                valid = razorpayService.verifyOrderSignature(
-                        request.getRazorpayPaymentId(),
-                        request.getRazorpayOrderId(),
-                        request.getRazorpaySignature());
-            } else if (request.getRazorpaySubscriptionId() != null && !request.getRazorpaySubscriptionId().isBlank()) {
-                valid = razorpayService.verifyPaymentSignature(
-                        request.getRazorpayPaymentId(),
-                        request.getRazorpaySubscriptionId(),
-                        request.getRazorpaySignature());
-            }
-            if (!valid) {
-                throw new RuntimeException("Invalid payment signature — possible tampered request");
-            }
-            log.info("Payment signature verified for payment: {}", request.getRazorpayPaymentId());
+        if (!razorpayEnabled || !razorpayService.isConfigured()) {
+            throw new IllegalStateException("Online Razorpay payments are currently disabled. Please record payment offline via Platform Admin.");
         }
+
+        // Strictly require payment ID and valid signature — never allow unverified activation
+        if (request.getRazorpayPaymentId() == null || request.getRazorpayPaymentId().isBlank()
+                || request.getRazorpaySignature() == null || request.getRazorpaySignature().isBlank()) {
+            throw new IllegalArgumentException("Razorpay payment ID and signature are required to confirm subscription");
+        }
+
+        boolean valid = false;
+        if (request.getRazorpayOrderId() != null && !request.getRazorpayOrderId().isBlank()) {
+            valid = razorpayService.verifyOrderSignature(
+                    request.getRazorpayPaymentId(),
+                    request.getRazorpayOrderId(),
+                    request.getRazorpaySignature());
+        } else if (request.getRazorpaySubscriptionId() != null && !request.getRazorpaySubscriptionId().isBlank()) {
+            valid = razorpayService.verifyPaymentSignature(
+                    request.getRazorpayPaymentId(),
+                    request.getRazorpaySubscriptionId(),
+                    request.getRazorpaySignature());
+        }
+        if (!valid) {
+            throw new IllegalArgumentException("Invalid payment signature — possible tampered request");
+        }
+        log.info("Payment signature verified for payment: {}", request.getRazorpayPaymentId());
 
         SubscriptionPlan plan = subscriptionPlanRepository.findById(request.getPlanId())
                 .orElseThrow(() -> new RuntimeException("Plan not found: " + request.getPlanId()));
@@ -402,6 +406,14 @@ public class SubscriptionService {
      */
     @Transactional
     public SubscriptionPaymentDTO recordPayment(Integer subscriptionId, String paymentId, BigDecimal amount) {
+        if (paymentId != null && !paymentId.isBlank()) {
+            Optional<SubscriptionPayment> existingPayment = subscriptionPaymentRepository.findByRazorpayPaymentId(paymentId);
+            if (existingPayment.isPresent()) {
+                log.info("Duplicate payment {} ignored for subscription {}", paymentId, subscriptionId);
+                return convertPaymentToDTO(existingPayment.get());
+            }
+        }
+
         Subscription subscription = subscriptionRepository.findById(subscriptionId)
                 .orElseThrow(() -> new RuntimeException("Subscription not found: " + subscriptionId));
 
@@ -494,8 +506,17 @@ public class SubscriptionService {
     // ─────────────────────────────────────────────────────────────────────────
 
     public boolean isSubscriptionActive(Integer organizationId) {
+        OffsetDateTime now = OffsetDateTime.now();
         return subscriptionRepository.findByOrganizationId(organizationId)
-                .map(sub -> "ACTIVE".equals(sub.getStatus()) || "TRIAL".equals(sub.getStatus()))
+                .map(sub -> {
+                    if ("ACTIVE".equals(sub.getStatus())) {
+                        return sub.getCurrentCycleEnd() == null || !now.isAfter(sub.getCurrentCycleEnd());
+                    }
+                    if ("TRIAL".equals(sub.getStatus())) {
+                        return sub.getTrialEndDate() != null && now.isBefore(sub.getTrialEndDate());
+                    }
+                    return false;
+                })
                 .orElse(false);
     }
 

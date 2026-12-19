@@ -34,6 +34,7 @@ public class PlatformAdminService {
     private final SubscriptionService subscriptionService;
     private final TestRepository testRepository;
     private final OrganizationTestRepository organizationTestRepository;
+    private final IdentifierGenerationService identifierGenerationService;
     private final PasswordEncoder passwordEncoder;
 
     public PlatformAdminService(
@@ -46,6 +47,7 @@ public class PlatformAdminService {
             SubscriptionService subscriptionService,
             TestRepository testRepository,
             OrganizationTestRepository organizationTestRepository,
+            IdentifierGenerationService identifierGenerationService,
             PasswordEncoder passwordEncoder) {
         this.organizationRepository = organizationRepository;
         this.userRepository = userRepository;
@@ -56,6 +58,7 @@ public class PlatformAdminService {
         this.subscriptionService = subscriptionService;
         this.testRepository = testRepository;
         this.organizationTestRepository = organizationTestRepository;
+        this.identifierGenerationService = identifierGenerationService;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -120,6 +123,7 @@ public class PlatformAdminService {
                 .isActive(true)
                 .build();
         Organization savedOrg = organizationRepository.save(organization);
+        identifierGenerationService.initializeCountersForOrganization(savedOrg.getId());
 
         Practitioner practitioner = Practitioner.builder()
                 .firstName(request.getAdminFirstName().trim())
@@ -141,7 +145,7 @@ public class PlatformAdminService {
                 .build();
         userRepository.save(adminUser);
 
-        // Auto-enable global master tests for the newly onboarded lab (at default price 0)
+        // Auto-enable global master tests for the newly onboarded lab (at default price or 0)
         List<OrganizationTest> defaultOrgTests = testRepository.findAll().stream()
                 .filter(t -> t.getOrganization() == null)
                 .map(t -> OrganizationTest.builder()
@@ -551,7 +555,24 @@ public class PlatformAdminService {
                 .isActive(true)
                 .build();
 
-        return toSummaryDTO(organizationRepository.save(branch), 0L);
+        Organization savedBranch = organizationRepository.save(branch);
+        identifierGenerationService.initializeCountersForOrganization(savedBranch.getId());
+
+        // Clone parent organization's test catalog so orders/billing work immediately on the branch
+        List<OrganizationTest> parentTests = organizationTestRepository.findByOrganization_Id(parentOrgId);
+        if (parentTests != null && !parentTests.isEmpty()) {
+            List<OrganizationTest> branchTests = parentTests.stream()
+                    .map(pt -> OrganizationTest.builder()
+                            .organization(savedBranch)
+                            .test(pt.getTest())
+                            .isEnabled(pt.getIsEnabled())
+                            .price(pt.getPrice() != null ? pt.getPrice() : BigDecimal.ZERO)
+                            .build())
+                    .collect(Collectors.toList());
+            organizationTestRepository.saveAll(branchTests);
+        }
+
+        return toSummaryDTO(savedBranch, 0L);
     }
 
     private boolean isUserInOrgOrBranch(User user, Integer parentOrgId) {

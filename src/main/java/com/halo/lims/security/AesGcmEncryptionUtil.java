@@ -49,6 +49,9 @@ public class AesGcmEncryptionUtil {
     @Value("${spring.cloud.gcp.secretmanager.enabled:false}")
     private boolean secretManagerEnabled;
 
+    @Value("${app.environment:development}")
+    private String appEnvironment;
+
     public AesGcmEncryptionUtil() {
         // Spring will inject @Value fields, then call @PostConstruct init().
     }
@@ -73,6 +76,10 @@ public class AesGcmEncryptionUtil {
                 throw new RuntimeException("Encryption utility initialization failed. Cannot start without a valid encryption key.", e);
             }
         } else {
+            if ("production".equalsIgnoreCase(appEnvironment)) {
+                throw new IllegalStateException(
+                        "FATAL: GCP Secret Manager must be enabled with a valid project-id in production for AES-GCM encryption.");
+            }
             // Local development — use a fixed static key.
             // Data encrypted with this key is persistent locally but NOT secure.
             try {

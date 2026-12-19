@@ -10,6 +10,7 @@ import com.halo.lims.repository.ObservationRepository;
 import com.halo.lims.repository.PatientRepository;
 import com.halo.lims.repository.ServiceRequestRepository;
 import com.halo.lims.repository.SpecimenRepository;
+import com.halo.lims.repository.SubscriptionRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,7 @@ class SecurityServiceTest {
     private final EncounterRepository encounterRepository = mock(EncounterRepository.class);
     private final SpecimenRepository specimenRepository = mock(SpecimenRepository.class);
     private final BillRepository billRepository = mock(BillRepository.class);
+    private final SubscriptionRepository subscriptionRepository = mock(SubscriptionRepository.class);
 
     private SecurityService securityService;
 
@@ -42,7 +44,8 @@ class SecurityServiceTest {
                 observationRepository,
                 encounterRepository,
                 specimenRepository,
-                billRepository
+                billRepository,
+                subscriptionRepository
         );
     }
 

@@ -1,5 +1,6 @@
 package com.halo.lims.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -7,16 +8,19 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class FlywayConfig {
 
+    @Value("${app.flyway.repair-on-startup:false}")
+    private boolean repairOnStartup;
+
     /**
-     * Custom Flyway migration strategy that runs repair before migration.
-     * This automatically resolves checksum mismatches in the flyway_schema_history
-     * table (e.g. from line ending differences between Windows and Linux) 
-     * without failing application startup.
+     * Custom Flyway migration strategy. Repair is opt-in only so checksum
+     * mismatches or failed migrations fail fast in production.
      */
     @Bean
     public FlywayMigrationStrategy flywayMigrationStrategy() {
         return flyway -> {
-            flyway.repair();
+            if (repairOnStartup) {
+                flyway.repair();
+            }
             flyway.migrate();
         };
     }

@@ -8,6 +8,8 @@ import com.halo.lims.model.OrganizationTestInterpretationRule;
 import com.halo.lims.model.compositeKeys.OrganizationTestId;
 import com.halo.lims.repository.OrganizationTestInterpretationRuleRepository;
 import com.halo.lims.repository.OrganizationTestRepository;
+import com.halo.lims.security.SecurityService;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,16 +21,27 @@ public class OrganizationTestInterpretationRuleService {
 
     private final OrganizationTestInterpretationRuleRepository organizationTestInterpretationRuleRepository;
     private final OrganizationTestRepository organizationTestRepository;
+    private final SecurityService securityService;
 
-    public OrganizationTestInterpretationRuleService(OrganizationTestInterpretationRuleRepository organizationTestInterpretationRuleRepository, OrganizationTestRepository organizationTestRepository) {
+    public OrganizationTestInterpretationRuleService(OrganizationTestInterpretationRuleRepository organizationTestInterpretationRuleRepository,
+                                                     OrganizationTestRepository organizationTestRepository,
+                                                     SecurityService securityService) {
         this.organizationTestInterpretationRuleRepository = organizationTestInterpretationRuleRepository;
         this.organizationTestRepository = organizationTestRepository;
+        this.securityService = securityService;
+    }
+
+    private void assertOrgAccess(Integer organizationId) {
+        if (!securityService.isSuperAdmin() && !securityService.isUserInOrganization(organizationId)) {
+            throw new AccessDeniedException("Access denied to organization: " + organizationId);
+        }
     }
 
     @Transactional
     public OrganizationTestInterpretationRuleResponse createOrganizationTestInterpretationRule(OrganizationTestInterpretationRuleCreateRequest request) {
         OrganizationTest organizationTest = organizationTestRepository.findById(request.getOrganizationTestId())
                 .orElseThrow(() -> new RuntimeException("Organization Test not found with ID: " + request.getOrganizationTestId()));
+        assertOrgAccess(organizationTest.getOrganization().getId());
 
         OrganizationTestInterpretationRule rule = OrganizationTestInterpretationRule.builder()
                 .organizationTest(organizationTest)
@@ -48,6 +61,7 @@ public class OrganizationTestInterpretationRuleService {
     public OrganizationTestInterpretationRuleResponse updateOrganizationTestInterpretationRule(Integer id, OrganizationTestInterpretationRuleUpdateRequest request) {
         OrganizationTestInterpretationRule rule = organizationTestInterpretationRuleRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Organization Test Interpretation Rule not found with ID: " + id));
+        assertOrgAccess(rule.getOrganizationTest().getOrganization().getId());
 
         if (request.getClassification() != null) rule.setClassification(request.getClassification());
         if (request.getAutoComment() != null) rule.setAutoComment(request.getAutoComment());
@@ -84,10 +98,10 @@ public class OrganizationTestInterpretationRuleService {
 
     @Transactional
     public void deleteOrganizationTestInterpretationRule(Integer id) {
-        if (!organizationTestInterpretationRuleRepository.existsById(id)) {
-            throw new RuntimeException("Organization Test Interpretation Rule not found with ID: " + id);
-        }
-        organizationTestInterpretationRuleRepository.deleteById(id);
+        OrganizationTestInterpretationRule rule = organizationTestInterpretationRuleRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Organization Test Interpretation Rule not found with ID: " + id));
+        assertOrgAccess(rule.getOrganizationTest().getOrganization().getId());
+        organizationTestInterpretationRuleRepository.delete(rule);
     }
 
     private OrganizationTestInterpretationRuleResponse mapToOrganizationTestInterpretationRuleResponse(OrganizationTestInterpretationRule rule) {

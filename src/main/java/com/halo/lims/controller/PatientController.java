@@ -35,11 +35,10 @@ public class PatientController {
     }
 
     @PostMapping("/{patientId}/abha/verify-otp")
-    @PreAuthorize("hasAnyRole('RECEPTIONIST', 'ADMIN', 'TECHNICIAN')") // Same roles for ABHA linking
+    @PreAuthorize("hasAnyRole('RECEPTIONIST', 'ADMIN', 'TECHNICIAN') and @securityService.canAccessPatient(#patientId)")
     public ResponseEntity<PatientRegistrationResponse> verifyAbhaOtpAndLink(
             @PathVariable Integer patientId,
             @Valid @RequestBody AbhaOtpVerificationRequest request) {
-        // Add authorization check: Does this patient belong to the logged-in user's organization?
         PatientRegistrationResponse response = patientService.verifyAbhaAndLink(request, patientId);
         return new ResponseEntity<>(response, HttpStatus.OK);
     }
@@ -115,5 +114,3 @@ public class PatientController {
 
     // TODO: Add endpoints for ABDM callbacks (Milestone 3 discovery)
 }
-
-// Trigger DevTools restart

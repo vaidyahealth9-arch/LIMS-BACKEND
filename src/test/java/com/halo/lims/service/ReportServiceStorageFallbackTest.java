@@ -8,6 +8,7 @@ import com.halo.lims.model.ServiceRequest;
 import com.halo.lims.repository.DiagnosticReportRepository;
 import com.halo.lims.repository.ObservationRepository;
 import com.halo.lims.repository.ServiceRequestRepository;
+import com.halo.lims.security.SecurityService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -41,6 +42,7 @@ class ReportServiceStorageFallbackTest {
     @Mock private ReportStorageService reportStorageService;
     @Mock private IdentifierGenerationService identifierGenerationService;
     @Mock private ActivityAuditService activityAuditService;
+    @Mock private SecurityService securityService;
 
     @BeforeEach
     void setUp() {

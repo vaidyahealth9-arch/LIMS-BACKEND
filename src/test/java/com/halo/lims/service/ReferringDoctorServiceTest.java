@@ -6,6 +6,7 @@ import com.halo.lims.dto.referral.ReferralPayoutResponse;
 import com.halo.lims.dto.referral.ReferringDoctorSummaryResponse;
 import com.halo.lims.model.*;
 import com.halo.lims.repository.*;
+import com.halo.lims.security.SecurityService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,6 +32,7 @@ class ReferringDoctorServiceTest {
     @Mock private EncounterRepository encounterRepository;
     @Mock private BillRepository billRepository;
     @Mock private ReferralPayoutRepository referralPayoutRepository;
+    @Mock private SecurityService securityService;
 
     @InjectMocks
     private ReferringDoctorService service;
@@ -146,6 +148,7 @@ class ReferringDoctorServiceTest {
 
     @Test
     void updateDoctor_updatesCommissionPercentAndReturnsDto() {
+        when(securityService.getCurrentOrganizationId()).thenReturn(1);
         when(doctorRepository.findById(10L)).thenReturn(Optional.of(doctor));
         when(doctorRepository.save(any(ReferringDoctor.class))).thenAnswer(inv -> inv.getArgument(0));
 
