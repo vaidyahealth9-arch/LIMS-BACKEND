@@ -467,10 +467,10 @@ public class ReportDtoBuilder {
         int pageMarginBot = withHeader ? fH : prePrintedBot;
 
         String header = (withHeader && org != null)
-                ? safe(imageService.resolveImageUrl(org.getHeaderImageAssetId(), org.getReportHeaderImage()))
+                ? safe(imageService.resolveImageDataUri(org.getHeaderImageAssetId(), org.getReportHeaderImage()))
                 : "";
         String footer = (withHeader && org != null)
-                ? safe(imageService.resolveImageUrl(org.getFooterImageAssetId(), org.getReportFooterImage()))
+                ? safe(imageService.resolveImageDataUri(org.getFooterImageAssetId(), org.getReportFooterImage()))
                 : "";
         return new BrandingDTO(header, footer, hMm, fMm, hH, fH, pageMarginTop, pageMarginBot);
     }

@@ -2,6 +2,7 @@ package com.halo.lims.dto.integration;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
 
@@ -19,6 +20,8 @@ public class WalkInCheckInRequest {
     @Pattern(regexp = "male|female|other|unknown", message = "Gender must be male, female, other, or unknown")
     private String gender;
 
+    @NotNull(message = "Date of birth is required")
+    @PastOrPresent(message = "Date of birth cannot be in the future")
     private LocalDate dateOfBirth;
     private Integer ageYears;
 

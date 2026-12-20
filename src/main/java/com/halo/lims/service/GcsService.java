@@ -1,5 +1,6 @@
 package com.halo.lims.service;
 
+import com.google.cloud.storage.Blob;
 import com.google.cloud.storage.BlobId;
 import com.google.cloud.storage.BlobInfo;
 import com.google.cloud.storage.Storage;
@@ -10,12 +11,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.Base64;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class GcsService {
 
     private static final Logger log = LoggerFactory.getLogger(GcsService.class);
+    public static final Set<String> ALLOWED_MEDIA_FOLDERS = Set.of("uploads", "headers", "footers", "signatures");
+    public static final String PUBLIC_MEDIA_PREFIX = "/api/storage/media/";
 
     private final Storage storage;
     private final String bucketName;
@@ -104,5 +108,57 @@ public class GcsService {
 
         log.info("Uploaded file to GCS: {}/{}", bucketName, objectName);
         return String.format("https://storage.googleapis.com/%s/%s", bucketName, objectName);
+    }
+
+    public byte[] downloadObject(String objectName) {
+        if (storage == null || bucketName == null || bucketName.isBlank()) {
+            return null;
+        }
+        Blob blob = storage.get(BlobId.of(bucketName, objectName));
+        return blob != null ? blob.getContent() : null;
+    }
+
+    public String extractManagedObjectName(String reference) {
+        if (reference == null || reference.isBlank()) {
+            return null;
+        }
+        String value = reference.trim();
+        String candidate = null;
+
+        if (value.startsWith(PUBLIC_MEDIA_PREFIX)) {
+            candidate = value.substring(PUBLIC_MEDIA_PREFIX.length());
+        } else if (bucketName != null && !bucketName.isBlank()) {
+            String httpsPrefix = "https://storage.googleapis.com/" + bucketName + "/";
+            String gsPrefix = "gs://" + bucketName + "/";
+            if (value.startsWith(httpsPrefix)) {
+                candidate = value.substring(httpsPrefix.length());
+            } else if (value.startsWith(gsPrefix)) {
+                candidate = value.substring(gsPrefix.length());
+            }
+        }
+
+        if (candidate == null || candidate.isBlank()) {
+            return null;
+        }
+        int queryIdx = candidate.indexOf('?');
+        if (queryIdx >= 0) {
+            candidate = candidate.substring(0, queryIdx);
+        }
+        if (candidate.contains("..") || candidate.contains("\\") || candidate.startsWith("/")) {
+            return null;
+        }
+        int slashIdx = candidate.indexOf('/');
+        if (slashIdx <= 0 || slashIdx == candidate.length() - 1) {
+            return null;
+        }
+        String folder = candidate.substring(0, slashIdx);
+        if (!ALLOWED_MEDIA_FOLDERS.contains(folder)) {
+            return null;
+        }
+        return candidate;
+    }
+
+    public String getBucketName() {
+        return bucketName;
     }
 }
