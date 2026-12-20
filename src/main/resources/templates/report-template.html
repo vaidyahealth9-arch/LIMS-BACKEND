@@ -20,7 +20,7 @@
     /* PAGE HEADER/FOOTER */
     .page-header { position: running(pageHeader); width: 210mm; text-align: center; }
     .page-footer { position: running(pageFooter); width: 210mm; text-align: center; }
-    .page-header img, .page-footer img { max-width: 210mm; width: auto; height: auto; margin: 0 auto; display: block; }
+    .page-header img, .page-footer img { width: 210mm; max-width: 210mm; display: block; margin: 0; }
     
     /* UTILS */
     .tbl { display: table; width: 100%; }
@@ -376,7 +376,7 @@
 
   <!-- PAGE HEADER -->
   <div class="page-header" th:if="${report.withHeader}" th:style="'top:0mm; height:' + ${report.branding.headerHeightMm} + 'mm;'">
-    <img th:if="${!#strings.isEmpty(report.branding.headerImage)}" th:src="${report.branding.headerImage}" th:style="'max-height:' + ${report.branding.headerHeightMm} + 'mm; max-width:210mm; width:auto; height:auto; margin:0 auto; display:block;'" alt="Header"/>
+    <img th:if="${!#strings.isEmpty(report.branding.headerImage)}" th:src="${report.branding.headerImage}" th:style="'width:210mm; height:' + ${report.branding.headerHeightMm} + 'mm; display:block; margin:0;'" alt="Header"/>
     <div th:if="${#strings.isEmpty(report.branding.headerImage)}" style="padding: 10mm 16mm; text-align: left; background: #f8fafc; border-bottom: 2px solid #e2e8f0;">
         <h1 style="font-size: 20px; font-weight: 900; color: #0f172a;" th:text="${report.reportTitle}">Diagnostic Report</h1>
         <p style="font-size: 11px; color: #64748b; margin-top: 4px;">Verified Diagnostic Center</p>
@@ -385,7 +385,7 @@
   
   <!-- PAGE FOOTER -->
   <div class="page-footer" th:if="${report.withHeader}" th:style="'bottom:0mm; height:' + ${report.branding.footerHeightMm} + 'mm;'">
-    <img th:if="${!#strings.isEmpty(report.branding.footerImage)}" th:src="${report.branding.footerImage}" th:style="'max-height:' + ${report.branding.footerHeightMm} + 'mm; max-width:210mm; width:auto; height:auto; margin:0 auto; display:block;'" alt="Footer"/>
+    <img th:if="${!#strings.isEmpty(report.branding.footerImage)}" th:src="${report.branding.footerImage}" th:style="'width:210mm; height:' + ${report.branding.footerHeightMm} + 'mm; display:block; margin:0;'" alt="Footer"/>
     <div th:if="${#strings.isEmpty(report.branding.footerImage)}" style="padding: 2mm 12mm; font-size: 9px; color:#64748b; text-align:right;">
       <span th:text="'Generated: ' + ${report.metadata.generatedAt}">Generated</span>
     </div>
