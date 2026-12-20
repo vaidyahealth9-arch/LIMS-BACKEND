@@ -94,6 +94,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/subscriptions/plans", "/api/subscriptions/plans/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/storage/media/**").permitAll()
                         .requestMatchers("/api/health").permitAll()
                         .requestMatchers("/api/integration/**").permitAll()
                         .requestMatchers("/error").permitAll()

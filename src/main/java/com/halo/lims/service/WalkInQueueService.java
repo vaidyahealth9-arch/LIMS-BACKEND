@@ -103,7 +103,11 @@ public class WalkInQueueService {
         walkInQueueEntryRepository.expireStaleEntriesBefore(today);
 
         return walkInQueueEntryRepository
-                .findByOrganizationIdAndQueueDateAndStatusOrderByCreatedAtAsc(orgId, today, "WAITING")
+                .findByOrganizationIdAndQueueDateAndStatusInOrderByCreatedAtAsc(
+                        orgId,
+                        today,
+                        List.of("WAITING", "IN_PROGRESS")
+                )
                 .stream()
                 .map(this::toDto)
                 .toList();
@@ -117,6 +121,11 @@ public class WalkInQueueService {
         Integer orgId = entry.getOrganization().getId();
         if (!securityService.isUserInOrganization(orgId)) {
             throw new AccessDeniedException("User is not authorized to admit this queue entry");
+        }
+
+        if ("IN_PROGRESS".equals(entry.getStatus()) && entry.getAdmittedPatientId() != null) {
+            PatientRegistrationResponse existingPatient = patientService.getPatientById(entry.getAdmittedPatientId());
+            return new AdmitResult(toDto(entry), existingPatient);
         }
 
         if (!"WAITING".equals(entry.getStatus())) {
@@ -143,11 +152,33 @@ public class WalkInQueueService {
 
         PatientRegistrationResponse patient = patientService.registerPatient(regRequest);
 
-        entry.setStatus("ADMITTED");
+        entry.setStatus("IN_PROGRESS");
         entry.setAdmittedPatientId(patient.getId());
         WalkInQueueEntry saved = walkInQueueEntryRepository.save(entry);
 
         return new AdmitResult(toDto(saved), patient);
+    }
+
+    @Transactional
+    public WalkInQueueEntryDto completeEntry(Integer entryId) {
+        WalkInQueueEntry entry = walkInQueueEntryRepository.findById(entryId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Queue entry not found"));
+
+        Integer orgId = entry.getOrganization().getId();
+        if (!securityService.isUserInOrganization(orgId)) {
+            throw new AccessDeniedException("User is not authorized to complete this queue entry");
+        }
+
+        if ("ADMITTED".equals(entry.getStatus())) {
+            return toDto(entry);
+        }
+
+        if (!"WAITING".equals(entry.getStatus()) && !"IN_PROGRESS".equals(entry.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Queue entry is already " + entry.getStatus());
+        }
+
+        entry.setStatus("ADMITTED");
+        return toDto(walkInQueueEntryRepository.save(entry));
     }
 
     @Transactional
@@ -160,7 +191,7 @@ public class WalkInQueueService {
             throw new AccessDeniedException("User is not authorized to dismiss this queue entry");
         }
 
-        if (!"WAITING".equals(entry.getStatus())) {
+        if (!"WAITING".equals(entry.getStatus()) && !"IN_PROGRESS".equals(entry.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Queue entry is already " + entry.getStatus());
         }
 

@@ -77,7 +77,44 @@ public class MediaStorageService {
                 .build();
 
         MediaAsset savedAsset = mediaAssetRepository.save(asset);
-        return Map.of("url", url, "assetId", savedAsset.getId());
+        String publicAccessUrl = inlineStorage ? url : (GcsService.PUBLIC_MEDIA_PREFIX + safeStoragePath);
+        return Map.of("url", publicAccessUrl, "assetId", savedAsset.getId());
+    }
+
+    public record MediaContent(byte[] bytes, String contentType) {}
+
+    public MediaContent getPublicMedia(String folder, String fileName) {
+        if (folder == null || !GcsService.ALLOWED_MEDIA_FOLDERS.contains(folder)) {
+            throw new IllegalArgumentException("Invalid media folder");
+        }
+        if (fileName == null || fileName.isBlank()
+                || fileName.contains("..") || fileName.contains("/") || fileName.contains("\\")) {
+            throw new IllegalArgumentException("Invalid file name");
+        }
+
+        String objectName = folder + "/" + fileName;
+        byte[] bytes = gcsService.downloadObject(objectName);
+        if (bytes == null || bytes.length == 0) {
+            return null;
+        }
+
+        String contentType = mediaAssetRepository.findFirstByStoragePathOrderByIdDesc(objectName)
+                .map(MediaAsset::getMimeType)
+                .filter(mt -> mt != null && !mt.isBlank() && !mt.equalsIgnoreCase("application/octet-stream"))
+                .orElseGet(() -> guessContentType(fileName));
+
+        return new MediaContent(bytes, contentType);
+    }
+
+    public static String guessContentType(String fileName) {
+        if (fileName == null) return "application/octet-stream";
+        String lower = fileName.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        return "application/octet-stream";
     }
 
     private static String limit(String value, int maxLength) {

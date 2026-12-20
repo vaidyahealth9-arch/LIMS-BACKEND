@@ -13,15 +13,15 @@ import java.util.List;
 @Repository
 public interface WalkInQueueEntryRepository extends JpaRepository<WalkInQueueEntry, Integer> {
 
-    List<WalkInQueueEntry> findByOrganizationIdAndQueueDateAndStatusOrderByCreatedAtAsc(
+    List<WalkInQueueEntry> findByOrganizationIdAndQueueDateAndStatusInOrderByCreatedAtAsc(
             Integer organizationId,
             LocalDate queueDate,
-            String status
+            List<String> statuses
     );
 
     long countByOrganizationIdAndQueueDate(Integer organizationId, LocalDate queueDate);
 
     @Modifying
-    @Query("UPDATE WalkInQueueEntry e SET e.status = 'EXPIRED' WHERE e.status = 'WAITING' AND e.queueDate < :today")
+    @Query("UPDATE WalkInQueueEntry e SET e.status = 'EXPIRED' WHERE e.status IN ('WAITING', 'IN_PROGRESS') AND e.queueDate < :today")
     int expireStaleEntriesBefore(@Param("today") LocalDate today);
 }

@@ -9,4 +9,5 @@ import java.util.Optional;
 @Repository
 public interface MediaAssetRepository extends JpaRepository<MediaAsset, Integer> {
     Optional<MediaAsset> findByUrl(String url);
+    Optional<MediaAsset> findFirstByStoragePathOrderByIdDesc(String storagePath);
 }

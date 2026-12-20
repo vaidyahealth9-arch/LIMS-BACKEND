@@ -118,7 +118,7 @@ public class ReportApprovalService {
         response.setReady(true);
         response.setApprovedDoctorName(buildPractitionerDisplayName(practitioner));
         response.setApprovedDoctorSignatureImage(imageService != null
-                ? imageService.resolveImageUrl(
+                ? imageService.resolveImageDataUri(
                         practitioner.getSignatureImageAssetId(),
                         practitioner.getSignatureImage())
                 : safe(practitioner.getSignatureImage()));

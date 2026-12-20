@@ -45,6 +45,12 @@ public class WalkInQueueController {
         return ResponseEntity.ok(walkInQueueService.admitEntry(id));
     }
 
+    @PostMapping("/{id}/complete")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'DOCTOR', 'TECHNICIAN')")
+    public ResponseEntity<WalkInQueueEntryDto> completeEntry(@PathVariable Integer id) {
+        return ResponseEntity.ok(walkInQueueService.completeEntry(id));
+    }
+
     @PostMapping("/{id}/dismiss")
     @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'DOCTOR', 'TECHNICIAN')")
     public ResponseEntity<WalkInQueueEntryDto> dismissEntry(@PathVariable Integer id) {
