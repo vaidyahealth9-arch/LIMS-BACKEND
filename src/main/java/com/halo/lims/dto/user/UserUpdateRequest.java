@@ -19,6 +19,12 @@ public class UserUpdateRequest {
 
     private String practitionerSignatureImage;
 
+    @Size(max = 255)
+    private String practitionerDesignation;
+
+    @Size(max = 255)
+    private String practitionerDegrees;
+
     @Size(min = 8, message = "Password must be at least 8 characters long")
     private String newPassword; 
 
@@ -43,6 +49,12 @@ public class UserUpdateRequest {
 
     public String getPractitionerSignatureImage() { return practitionerSignatureImage; }
     public void setPractitionerSignatureImage(String practitionerSignatureImage) { this.practitionerSignatureImage = practitionerSignatureImage; }
+
+    public String getPractitionerDesignation() { return practitionerDesignation; }
+    public void setPractitionerDesignation(String practitionerDesignation) { this.practitionerDesignation = practitionerDesignation; }
+
+    public String getPractitionerDegrees() { return practitionerDegrees; }
+    public void setPractitionerDegrees(String practitionerDegrees) { this.practitionerDegrees = practitionerDegrees; }
 
     public String getNewPassword() { return newPassword; }
     public void setNewPassword(String newPassword) { this.newPassword = newPassword; }

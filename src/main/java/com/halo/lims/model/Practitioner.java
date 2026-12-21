@@ -52,6 +52,12 @@ public class Practitioner {
     @Column(name = "mci_reg_system", length = 255)
     private String mciRegSystem;
 
+    @Column(name = "designation", length = 255)
+    private String designation;
+
+    @Column(name = "degrees", length = 255)
+    private String degrees;
+
     @Column(name = "signature_image", columnDefinition = "TEXT")
     private String signatureImage;
 
@@ -105,6 +111,12 @@ public class Practitioner {
 
     public String getMciRegSystem() { return mciRegSystem; }
     public void setMciRegSystem(String mciRegSystem) { this.mciRegSystem = mciRegSystem; }
+
+    public String getDesignation() { return designation; }
+    public void setDesignation(String designation) { this.designation = designation; }
+
+    public String getDegrees() { return degrees; }
+    public void setDegrees(String degrees) { this.degrees = degrees; }
 
     public String getSignatureImage() { return signatureImage; }
     public void setSignatureImage(String signatureImage) { this.signatureImage = signatureImage; }

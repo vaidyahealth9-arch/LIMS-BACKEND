@@ -23,6 +23,12 @@ public class UserCreateRequest {
 
     private String practitionerSignatureImage;
 
+    @Size(max = 255)
+    private String practitionerDesignation;
+
+    @Size(max = 255)
+    private String practitionerDegrees;
+
     @NotBlank(message = "Username is required")
     @Size(min = 4, max = 100, message = "Username must be between 4 and 100 characters")
     private String username;
@@ -56,6 +62,12 @@ public class UserCreateRequest {
 
     public String getPractitionerSignatureImage() { return practitionerSignatureImage; }
     public void setPractitionerSignatureImage(String practitionerSignatureImage) { this.practitionerSignatureImage = practitionerSignatureImage; }
+
+    public String getPractitionerDesignation() { return practitionerDesignation; }
+    public void setPractitionerDesignation(String practitionerDesignation) { this.practitionerDesignation = practitionerDesignation; }
+
+    public String getPractitionerDegrees() { return practitionerDegrees; }
+    public void setPractitionerDegrees(String practitionerDegrees) { this.practitionerDegrees = practitionerDegrees; }
 
     public String getUsername() { return username; }
     public void setUsername(String username) { this.username = username; }

@@ -19,6 +19,8 @@ public class UserResponse {
     private String practitionerGender;
     private LocalDate practitionerDateOfBirth;
     private String practitionerSignatureImage;
+    private String practitionerDesignation;
+    private String practitionerDegrees;
 
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
@@ -64,6 +66,12 @@ public class UserResponse {
 
     public String getPractitionerSignatureImage() { return practitionerSignatureImage; }
     public void setPractitionerSignatureImage(String practitionerSignatureImage) { this.practitionerSignatureImage = practitionerSignatureImage; }
+
+    public String getPractitionerDesignation() { return practitionerDesignation; }
+    public void setPractitionerDesignation(String practitionerDesignation) { this.practitionerDesignation = practitionerDesignation; }
+
+    public String getPractitionerDegrees() { return practitionerDegrees; }
+    public void setPractitionerDegrees(String practitionerDegrees) { this.practitionerDegrees = practitionerDegrees; }
 
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }

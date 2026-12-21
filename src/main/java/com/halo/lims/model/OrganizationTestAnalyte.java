@@ -36,6 +36,13 @@ public class OrganizationTestAnalyte {
     @Column(name = "biological_ref_interval", columnDefinition = "TEXT")
     private String biologicalRefInterval;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "unit_id")
+    private Unit unit;
+
+    @Column(name = "method", length = 255)
+    private String method;
+
     @Column(name = "code", length = 100)
     private String code;
 
@@ -62,6 +69,12 @@ public class OrganizationTestAnalyte {
 
     public String getBiologicalRefInterval() { return biologicalRefInterval; }
     public void setBiologicalRefInterval(String biologicalRefInterval) { this.biologicalRefInterval = biologicalRefInterval; }
+
+    public Unit getUnit() { return unit; }
+    public void setUnit(Unit unit) { this.unit = unit; }
+
+    public String getMethod() { return method; }
+    public void setMethod(String method) { this.method = method; }
 
     public String getCode() { return code; }
     public void setCode(String code) { this.code = code; }

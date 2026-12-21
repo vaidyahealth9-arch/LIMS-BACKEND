@@ -365,9 +365,14 @@
       border-top: 2px solid #e2e8f0;
       padding-top: 16px;
     }
-    .sig-disclaimer { display: table-cell; width: 60%; vertical-align: bottom; padding-right: 16px; }
-    .sig-block { display: table-cell; width: 40%; vertical-align: bottom; text-align: right; }
-    .sig-img { max-height: 50px; margin-bottom: 6px; }
+    .sig-disclaimer { display: table-cell; width: 62%; vertical-align: bottom; padding-right: 16px; }
+    .sig-block { display: table-cell; width: 38%; vertical-align: bottom; text-align: right; }
+    .sig-inner { display: inline-block; text-align: left; max-width: 195px; }
+    .sig-img { max-height: 52px; max-width: 185px; margin-bottom: 4px; display: block; }
+    .sig-name { font-size: 11.5px; font-weight: 800; color: #000000; line-height: 1.25; margin: 0 0 2px 0; }
+    .sig-line { font-size: 10px; font-weight: 500; color: #111827; line-height: 1.3; margin: 0; }
+    .sig-line-upper { text-transform: uppercase; }
+    .sig-meta { font-size: 8px; font-weight: 600; color: #64748b; text-transform: uppercase; margin: 3px 0 0 0; }
 
   </style>
 
@@ -641,12 +646,17 @@
         <p class="text-xxs fw8 c-blue-600 uppercase tracking-wide">*** Verified Electronic Record ***</p>
       </div>
       <div class="sig-block">
-        <div th:if="${!#strings.isEmpty(report.signature.signatureImage)}">
-          <img class="sig-img" th:src="${report.signature.signatureImage}" alt="Doctor Signature"/>
+        <div class="sig-inner">
+          <div th:if="${!#strings.isEmpty(report.signature.signatureImage)}">
+            <img class="sig-img" th:src="${report.signature.signatureImage}" alt="Doctor Signature"/>
+          </div>
+          <p class="sig-name" th:text="${report.signature.doctorName}">Dr. Name</p>
+          <p class="sig-line" th:if="${!#strings.isEmpty(report.signature.degrees)}" th:text="${report.signature.degrees}">MBBS MD</p>
+          <p class="sig-line sig-line-upper" th:if="${!#strings.isEmpty(report.signature.designation)}" th:text="${report.signature.designation}">CONSULTANT PATHOLOGIST</p>
+          <p class="sig-line" th:if="${!#strings.isEmpty(report.signature.regNo)}" th:text="${report.signature.regNo}">Reg. No: 12345</p>
+          <p class="sig-line" th:if="${#strings.isEmpty(report.signature.degrees) and #strings.isEmpty(report.signature.designation) and #strings.isEmpty(report.signature.regNo) and !#strings.isEmpty(report.signature.qualification)}" th:text="${report.signature.qualification}">Specialist</p>
+          <p class="sig-meta" th:if="${!#strings.isEmpty(report.signature.approvedAt)}" th:text="'Apprv: ' + ${report.signature.approvedAt}">Date</p>
         </div>
-        <p class="text-lg fw8 c-slate-900 mt-1" th:text="${report.signature.doctorName}">Dr. Name</p>
-        <p class="text-xxs fw8 c-slate-500 uppercase tracking-wide mt-1" th:text="${report.signature.qualification}">Specialist</p>
-        <p class="text-xxs fw8 c-slate-400 mt-1 uppercase" th:if="${!#strings.isEmpty(report.signature.approvedAt)}" th:text="'Apprv: ' + ${report.signature.approvedAt}">Date</p>
       </div>
     </div>
     

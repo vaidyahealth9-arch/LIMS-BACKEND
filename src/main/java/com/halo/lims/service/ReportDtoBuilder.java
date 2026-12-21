@@ -184,7 +184,7 @@ public class ReportDtoBuilder {
 
         List<TestGroup> testGroups = buildTestGroups(serviceRequest, observations, historyMap, testRulesMap,
                 analyteRulesMap, srItems, orgMappings, remarksByTestId);
-        DoctorSignature signature = buildDoctorSignature(approvalStatus, observations);
+        DoctorSignature signature = buildDoctorSignature(serviceRequest, approvalStatus, observations);
 
         ReportApprovalService.ReportMetadata meta = reportApprovalService.buildReportMetadata(
                 serviceRequest, approvalStatus.getApprovedAt());
@@ -515,17 +515,35 @@ public class ReportDtoBuilder {
                 safe(serviceRequest.getLocalOrderValue()), sampleType);
     }
 
-    private DoctorSignature buildDoctorSignature(ReportApprovalStatusResponse approvalStatus,
+    private DoctorSignature buildDoctorSignature(ServiceRequest serviceRequest,
+            ReportApprovalStatusResponse approvalStatus,
             List<Observation> observations) {
-        Practitioner practitioner = observations.stream()
-                .filter(obs -> obs.getPerformer() != null)
-                .max(Comparator.comparing(Observation::getIssuedDateTime,
-                        Comparator.nullsLast(Comparator.naturalOrder())))
-                .map(Observation::getPerformer).orElse(null);
+        Practitioner encounterApprover = (serviceRequest != null && serviceRequest.getEncounter() != null)
+                ? serviceRequest.getEncounter().getApprovingPractitioner()
+                : null;
+        Practitioner practitioner = encounterApprover != null
+                ? encounterApprover
+                : observations.stream()
+                        .filter(obs -> obs.getPerformer() != null)
+                        .max(Comparator.comparing(Observation::getIssuedDateTime,
+                                Comparator.nullsLast(Comparator.naturalOrder())))
+                        .map(Observation::getPerformer).orElse(null);
 
-        String qualification = (practitioner != null && practitioner.getMciRegNo() != null)
-                ? "Reg. No: " + practitioner.getMciRegNo()
+        String degrees = (practitioner != null && practitioner.getDegrees() != null)
+                ? practitioner.getDegrees().trim()
                 : "";
+        String designation = (practitioner != null && practitioner.getDesignation() != null)
+                ? practitioner.getDesignation().trim()
+                : "";
+        String regNo = (practitioner != null && practitioner.getMciRegNo() != null && !practitioner.getMciRegNo().isBlank())
+                ? "Reg. No: " + practitioner.getMciRegNo().trim()
+                : "";
+
+        List<String> qualParts = new ArrayList<>();
+        if (!degrees.isBlank()) qualParts.add(degrees);
+        if (!designation.isBlank()) qualParts.add(designation);
+        if (!regNo.isBlank()) qualParts.add(regNo);
+        String qualification = String.join(" • ", qualParts);
         String approvedAt = approvalStatus.getApprovedAt() != null
                 ? reportApprovalService.formatDateTime(approvalStatus.getApprovedAt())
                 : "";
@@ -533,7 +551,11 @@ public class ReportDtoBuilder {
         return new DoctorSignature(
                 safe(approvalStatus.getApprovedDoctorName()),
                 safe(approvalStatus.getApprovedDoctorSignatureImage()),
-                qualification, approvedAt);
+                qualification,
+                degrees,
+                designation,
+                regNo,
+                approvedAt);
     }
 
     private String buildTestInterpretation(ServiceRequest serviceRequest, Test test,
