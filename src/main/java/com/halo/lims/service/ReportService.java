@@ -99,10 +99,22 @@ public class ReportService {
 
         OffsetDateTime obsMax = observationRepository.findMaxUpdatedAtByServiceRequestId(serviceRequestId);
         OffsetDateTime patientMax = sr.getPatient() != null ? sr.getPatient().getUpdatedAt() : null;
+        OffsetDateTime orgMax = (sr.getPatient() != null && sr.getPatient().getOrganization() != null)
+                ? sr.getPatient().getOrganization().getUpdatedAt()
+                : null;
+        OffsetDateTime practitionerMax = (sr.getEncounter() != null && sr.getEncounter().getApprovingPractitioner() != null)
+                ? sr.getEncounter().getApprovingPractitioner().getUpdatedAt()
+                : null;
 
         OffsetDateTime latest = obsMax != null ? obsMax : OffsetDateTime.MIN;
         if (patientMax != null && patientMax.isAfter(latest)) {
             latest = patientMax;
+        }
+        if (orgMax != null && orgMax.isAfter(latest)) {
+            latest = orgMax;
+        }
+        if (practitionerMax != null && practitionerMax.isAfter(latest)) {
+            latest = practitionerMax;
         }
         return latest;
     }

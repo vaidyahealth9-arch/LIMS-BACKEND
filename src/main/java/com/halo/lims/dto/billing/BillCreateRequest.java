@@ -17,7 +17,13 @@ public class BillCreateRequest {
     private List<Integer> serviceRequestIds; 
 
     @DecimalMin(value = "0.0", message = "Discount percentage must be non-negative")
-    private BigDecimal discountPercentage = BigDecimal.ZERO; 
+    private BigDecimal discountPercentage = BigDecimal.ZERO;
+
+    @Size(max = 20)
+    private String discountType = "PERCENT"; // "PERCENT" or "AMOUNT"
+
+    @DecimalMin(value = "0.0", message = "Discount amount must be non-negative")
+    private BigDecimal discountAmount;
 
     @Size(max = 50)
     private String initialPaymentMethod; 
@@ -39,6 +45,12 @@ public class BillCreateRequest {
 
     public BigDecimal getDiscountPercentage() { return discountPercentage; }
     public void setDiscountPercentage(BigDecimal discountPercentage) { this.discountPercentage = discountPercentage; }
+
+    public String getDiscountType() { return discountType; }
+    public void setDiscountType(String discountType) { this.discountType = discountType; }
+
+    public BigDecimal getDiscountAmount() { return discountAmount; }
+    public void setDiscountAmount(BigDecimal discountAmount) { this.discountAmount = discountAmount; }
 
     public String getInitialPaymentMethod() { return initialPaymentMethod; }
     public void setInitialPaymentMethod(String initialPaymentMethod) { this.initialPaymentMethod = initialPaymentMethod; }

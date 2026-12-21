@@ -29,7 +29,7 @@ public class UnitController {
      * @return The created UnitResponse.
      */
     @PostMapping
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     public ResponseEntity<UnitResponse> createUnit(@Valid @RequestBody UnitCreateRequest request) {
         UnitResponse response = unitService.createUnit(request);
         return new ResponseEntity<>(response, HttpStatus.CREATED);

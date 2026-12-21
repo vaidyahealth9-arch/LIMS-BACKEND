@@ -124,8 +124,12 @@ public class UserService {
                 .firstName(request.getPractitionerFirstName())
                 .lastName(request.getPractitionerLastName())
                 .gender(request.getPractitionerGender())
-            .signatureImage(null)
-            .signatureImageAssetId(null)
+                .signatureImage(null)
+                .signatureImageAssetId(null)
+                .designation(request.getPractitionerDesignation() != null && !request.getPractitionerDesignation().isBlank()
+                        ? request.getPractitionerDesignation().trim() : null)
+                .degrees(request.getPractitionerDegrees() != null && !request.getPractitionerDegrees().isBlank()
+                        ? request.getPractitionerDegrees().trim() : null)
                 .dateOfBirth(request.getPractitionerDateOfBirth())
                 .localIdentifierSystem("http://com.lims/practitioner-id") // Define your LIMS practitioner ID system URI
                 .localIdentifierValue(generateUniquePractitionerIdentifier()) // Auto-generate
@@ -205,7 +209,24 @@ public class UserService {
             user.setIsActive(request.getIsActive());
         }
 
-        // Update Practitioner profile if linked
+        // Update Practitioner profile if linked, or auto-create when attaching a doctor signature
+        String requestedSig = request.getPractitionerSignatureImage();
+        boolean hasNonEmptySignature = requestedSig != null && !requestedSig.trim().isEmpty();
+        if (user.getPractitioner() == null && hasNonEmptySignature) {
+            Practitioner newPractitioner = Practitioner.builder()
+                    .firstName(request.getPractitionerFirstName() != null && !request.getPractitionerFirstName().isBlank()
+                            ? request.getPractitionerFirstName().trim()
+                            : user.getUsername())
+                    .lastName(request.getPractitionerLastName())
+                    .gender(request.getPractitionerGender())
+                    .dateOfBirth(request.getPractitionerDateOfBirth())
+                    .localIdentifierSystem("http://com.lims/practitioner-id")
+                    .localIdentifierValue(generateUniquePractitionerIdentifier())
+                    .build();
+            newPractitioner = practitionerRepository.save(newPractitioner);
+            user.setPractitioner(newPractitioner);
+        }
+
         if (user.getPractitioner() != null) {
             Practitioner practitioner = user.getPractitioner();
             if (request.getPractitionerFirstName() != null && !request.getPractitionerFirstName().isEmpty()) {
@@ -235,6 +256,14 @@ public class UserService {
             }
             if (request.getPractitionerDateOfBirth() != null) {
                 practitioner.setDateOfBirth(request.getPractitionerDateOfBirth());
+            }
+            if (request.getPractitionerDesignation() != null) {
+                String trimmed = request.getPractitionerDesignation().trim();
+                practitioner.setDesignation(trimmed.isEmpty() ? null : trimmed);
+            }
+            if (request.getPractitionerDegrees() != null) {
+                String trimmed = request.getPractitionerDegrees().trim();
+                practitioner.setDegrees(trimmed.isEmpty() ? null : trimmed);
             }
             practitionerRepository.save(practitioner);
         }
@@ -373,6 +402,8 @@ public class UserService {
             response.setPractitionerSignatureImage(imageService.resolveImageUrl(
                     user.getPractitioner().getSignatureImageAssetId(),
                     user.getPractitioner().getSignatureImage()));
+            response.setPractitionerDesignation(user.getPractitioner().getDesignation());
+            response.setPractitionerDegrees(user.getPractitioner().getDegrees());
             response.setPractitionerDateOfBirth(user.getPractitioner().getDateOfBirth());
         }
         response.setCreatedAt(user.getCreatedAt());

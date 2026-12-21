@@ -173,12 +173,27 @@ public class BillingService {
             }
         }
 
-        // Apply discount
-        BigDecimal discountPercentage = request.getDiscountPercentage() != null ? request.getDiscountPercentage() : BigDecimal.ZERO;
-        if (discountPercentage.compareTo(BigDecimal.ZERO) < 0 || discountPercentage.compareTo(new BigDecimal("100")) > 0) {
-            throw new IllegalArgumentException("Discount percentage must be between 0 and 100.");
+        // Apply discount (supports percentage or flat currency amount)
+        String discountType = request.getDiscountType() != null
+                ? request.getDiscountType().trim().toUpperCase()
+                : "PERCENT";
+        BigDecimal discountPercentage;
+        BigDecimal discountAmount;
+        if ("AMOUNT".equals(discountType) && request.getDiscountAmount() != null) {
+            discountAmount = request.getDiscountAmount().setScale(2, RoundingMode.HALF_UP);
+            if (discountAmount.compareTo(BigDecimal.ZERO) < 0 || discountAmount.compareTo(totalAmount) > 0) {
+                throw new IllegalArgumentException("Discount amount must be between 0 and the total amount.");
+            }
+            discountPercentage = totalAmount.compareTo(BigDecimal.ZERO) > 0
+                    ? discountAmount.multiply(new BigDecimal("100")).divide(totalAmount, 2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO;
+        } else {
+            discountPercentage = request.getDiscountPercentage() != null ? request.getDiscountPercentage() : BigDecimal.ZERO;
+            if (discountPercentage.compareTo(BigDecimal.ZERO) < 0 || discountPercentage.compareTo(new BigDecimal("100")) > 0) {
+                throw new IllegalArgumentException("Discount percentage must be between 0 and 100.");
+            }
+            discountAmount = totalAmount.multiply(discountPercentage).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
         }
-        BigDecimal discountAmount = totalAmount.multiply(discountPercentage).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
         BigDecimal netAmount = totalAmount.subtract(discountAmount).setScale(2, RoundingMode.HALF_UP);
 
         BigDecimal initialPaidAmount;

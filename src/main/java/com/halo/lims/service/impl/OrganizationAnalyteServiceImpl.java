@@ -5,9 +5,11 @@ import com.halo.lims.dto.UpsertOrgAnalyteRequestDto;
 import com.halo.lims.model.Organization;
 import com.halo.lims.model.OrganizationTestAnalyte;
 import com.halo.lims.model.TestAnalyte;
+import com.halo.lims.model.Unit;
 import com.halo.lims.repository.OrganizationRepository;
 import com.halo.lims.repository.OrganizationTestAnalyteRepository;
 import com.halo.lims.repository.TestAnalyteRepository;
+import com.halo.lims.repository.UnitRepository;
 import com.halo.lims.service.OrganizationAnalyteService;
 import com.halo.lims.util.CodeGenerator;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ public class OrganizationAnalyteServiceImpl implements OrganizationAnalyteServic
     private final TestAnalyteRepository testAnalyteRepository;
     private final OrganizationTestAnalyteRepository organizationTestAnalyteRepository;
     private final OrganizationRepository organizationRepository;
+    private final UnitRepository unitRepository;
 
     @Override
     public List<AnalyteResponseDto> getAnalytesForOrganization(Integer organizationId) {
@@ -49,10 +52,25 @@ public class OrganizationAnalyteServiceImpl implements OrganizationAnalyteServic
                         OrganizationTestAnalyte orgAnalyte = orgAnalyteMap.get(analyte.getId());
                         dto.setCode(orgAnalyte.getCode());
                         dto.setBioReference(orgAnalyte.getBiologicalRefInterval());
+                        Unit effectiveUnit = orgAnalyte.getUnit() != null ? orgAnalyte.getUnit() : analyte.getUnit();
+                        if (effectiveUnit != null) {
+                            dto.setUnitId(effectiveUnit.getId());
+                            dto.setUnitName(effectiveUnit.getName());
+                        }
+                        dto.setMethod(orgAnalyte.getMethod() != null ? orgAnalyte.getMethod() : analyte.getMethod());
+                        dto.setResultType(orgAnalyte.getResultType() != null ? orgAnalyte.getResultType() : analyte.getResultType());
+                        dto.setDecimalPlaces(orgAnalyte.getDecimalPlaces() != null ? orgAnalyte.getDecimalPlaces() : analyte.getDecimalPlaces());
                         dto.setOrgSpecific(true);
                     } else {
                         dto.setCode(analyte.getAnalyteCode());
                         dto.setBioReference(analyte.getBiologicalRefInterval());
+                        if (analyte.getUnit() != null) {
+                            dto.setUnitId(analyte.getUnit().getId());
+                            dto.setUnitName(analyte.getUnit().getName());
+                        }
+                        dto.setMethod(analyte.getMethod());
+                        dto.setResultType(analyte.getResultType());
+                        dto.setDecimalPlaces(analyte.getDecimalPlaces());
                         dto.setOrgSpecific(false);
                     }
                     return dto;
@@ -81,7 +99,10 @@ public class OrganizationAnalyteServiceImpl implements OrganizationAnalyteServic
                     .analyteName(request.getName().trim())
                     .analyteCode(resolvedCode)
                     .parentTest(null)
-                    .resultType("Numeric")
+                    .unit(request.getUnitId() != null ? unitRepository.findById(request.getUnitId()).orElse(null) : null)
+                    .method(request.getMethod() != null && !request.getMethod().isBlank() ? request.getMethod().trim() : null)
+                    .resultType(request.getResultType() != null && !request.getResultType().isBlank() ? request.getResultType().trim() : "Numeric")
+                    .decimalPlaces(request.getDecimalPlaces())
                     .isDerived(false)
                     .biologicalRefInterval(request.getBioReference())
                     .build();
@@ -115,6 +136,18 @@ public class OrganizationAnalyteServiceImpl implements OrganizationAnalyteServic
             orgAnalyte.setCode(resolvedCode);
         }
         orgAnalyte.setBiologicalRefInterval(request.getBioReference());
+        if (request.getUnitId() != null) {
+            Unit resolvedUnit = unitRepository.findById(request.getUnitId())
+                    .orElseThrow(() -> new IllegalArgumentException("Unit not found: " + request.getUnitId()));
+            orgAnalyte.setUnit(resolvedUnit);
+        } else {
+            orgAnalyte.setUnit(null);
+        }
+        orgAnalyte.setMethod(request.getMethod() != null && !request.getMethod().isBlank() ? request.getMethod().trim() : null);
+        if (request.getResultType() != null && !request.getResultType().isBlank()) {
+            orgAnalyte.setResultType(request.getResultType().trim());
+        }
+        orgAnalyte.setDecimalPlaces(request.getDecimalPlaces());
 
         organizationTestAnalyteRepository.save(orgAnalyte);
     }
